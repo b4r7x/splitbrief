@@ -14,7 +14,8 @@
       "build/**",
       "dependency-cruiser.config.cjs",
       "knip.json",
-      "site.json"
+      "site.json",
+      "wrangler.jsonc"
     ]
   },
   "formatter": {

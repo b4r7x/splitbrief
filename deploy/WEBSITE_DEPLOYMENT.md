@@ -20,9 +20,9 @@ maintainer runs the deploy. The host resolves only after you
     `/assets/*` caches for one year as `immutable`, and `/build-id` is
     `no-store`.
   - `_redirects` answers 301 from `/index.html`, `/docs`, `/docs/index.html`,
-    `/docs/<guide>` and `/docs/<guide>/index.html` to the directory with its
-    trailing slash. Cloudflare answers the other forms with a 307, for example
-    `/404.html` to `/404`.
+    `/docs/index`, `/docs/<guide>` and `/docs/<guide>/index.html` to the
+    directory with its trailing slash. Cloudflare answers the other forms with
+    a 307, for example `/404.html` to `/404`.
   - `.assetsignore` keeps the Playwright test copies (`/e2e-*`) out of the
     upload.
 - The build reads `docs/` and `CHANGELOG.md` from the repository root, so it
@@ -30,7 +30,8 @@ maintainer runs the deploy. The host resolves only after you
 - The workflow `.github/workflows/deploy-website.yml` (Actions name
   **Deploy Website**) checks the request and the target commit. It then runs
   the website check `.github/workflows/website.yml` on that commit, builds the
-  site and runs `wrangler deploy` in `website/`.
+  site, installs Wrangler and runs `wrangler deploy` in `website/`. Only the
+  deploy and rollback steps get the Cloudflare secrets.
 - Each build writes a unique build identity, `<sha>-<run id>-<run attempt>`, to
   `/build-id`.
 - The workflow then checks the live site. It first waits up to 5 minutes until
@@ -52,8 +53,8 @@ config names no host.
 - A Cloudflare account.
 - The `b4r7.dev` zone in that account before the first workflow run. See
   [Connect the domain](#connect-the-domain).
-- Node 22 and npm for the manual deploy, and bash and curl for the check
-  script.
+- Node 22.12 or later and npm for the manual deploy, and bash and curl for the
+  check script.
 
 ## Maintainer setup, in order
 
@@ -70,6 +71,9 @@ fails the `/build-id` wait.
    gh secret delete COOLIFY_TOKEN --env production
    gh secret delete COOLIFY_WEBHOOK_WEBSITE --env production
    ```
+
+   In Coolify, delete the website's Docker Image resource, and revoke its API
+   token if nothing else uses it.
 
 3. **First deploy, by hand.** The first deploy creates the Worker, so it runs
    with your own Cloudflare login. Run it from the repository root of a clean
@@ -118,8 +122,8 @@ Hostinger name servers. A Workers Custom Domain needs an active Cloudflare zone
 ([Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
 A route also needs a proxied record in a Cloudflare zone
 ([Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)).
-Cloudflare onboards only a domain one level below a public suffix, so the zone
-is `b4r7.dev`, not `splitbrief.b4r7.dev`.
+Below the Enterprise plan, Cloudflare onboards only a domain one level below a
+public suffix, so the zone is `b4r7.dev`, not `splitbrief.b4r7.dev`.
 
 **Owner decision: the zone move changes DNS for every `b4r7.dev` host.** On the
 Free and Pro plans, the zone needs a full setup. You replace the Hostinger name
@@ -145,7 +149,8 @@ Skip this part when `b4r7.dev` is already on Cloudflare.
    the apex, the mail records and every other host. Add each missing record.
    Give each record the proxy status that its host needs.
 3. If DNSSEC is on for `b4r7.dev`, turn it off at the registrar before you
-   change the name servers. Turn it on in Cloudflare after the zone is active.
+   change the name servers. Turn it on in Cloudflare after the zone is active,
+   then add the DS record that Cloudflare shows at the registrar.
 4. At the registrar, replace the Hostinger name servers with the two name
    servers that Cloudflare assigned. Wait until Cloudflare shows the zone as
    active.
@@ -160,15 +165,17 @@ host.
   zone.
 - Keep **Rocket Loader** off.
 - Do not turn on Web Analytics with automatic setup for this host.
+- Keep **Bot Fight Mode** off. It turns on JavaScript Detections for every host
+  of the zone, and no rule can exempt a host from it.
 
 The CSP in `website/public/_headers` allows scripts from the origin only
-(`script-src 'self'`). The last three features insert scripts that this CSP
+(`script-src 'self'`). The last four features insert scripts that this CSP
 blocks. The
 [CSP requirements](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/content-security-policies/#product-requirements)
 list `'unsafe-inline'` for Scrape Shield, which holds Email Address
 Obfuscation, `ajax.cloudflare.com` for Rocket Loader and
-`static.cloudflareinsights.com` for Web Analytics. Do not widen the CSP for
-them.
+`static.cloudflareinsights.com` for Web Analytics. The "Bot products" row of
+the same table covers JavaScript Detections. Do not widen the CSP for them.
 
 ### Attach the domain
 
@@ -213,6 +220,12 @@ Before the build, the workflow runs the website check on the SHA: typecheck,
 lint, structure checks, unit tests and e2e tests. One deploy runs at a time. A
 second run waits until the first one ends.
 
+Do not run `wrangler deploy` or `wrangler rollback` by hand while a workflow
+run is in progress. The manual change becomes the newest deployment. If the
+live check then fails, the automatic rollback gives no version ID, so it
+restores the build of this run and not the version before it. See
+[Rollback](#rollback).
+
 ## Check a deployed site
 
 Run the check from the repository root. It checks a deployed origin and builds
@@ -231,13 +244,16 @@ fails, and with 2 if the argument is not an origin. It checks these points:
   `llms.txt`, `favicon.svg` and `social.png` answer 200.
 - A missing page and the unpublished guide `/docs/dogfooding/` answer 404 with
   the 404 page. The 404 page links its assets from `/assets/`, and they load.
-- `/docs`, `/index.html`, `/docs/index.html`, `/docs/getting-started` and
-  `/docs/getting-started/index.html` answer 301 with a relative `Location`.
-  `/404.html` answers 307 with the relative `Location` `/404`.
+- `/docs`, `/index.html`, `/docs/index.html`, `/docs/index`,
+  `/docs/getting-started` and `/docs/getting-started/index.html` answer 301
+  with a relative `Location`. `/404.html` answers 307 with the relative
+  `Location` `/404`.
 - A 200, a 301 and a 404 response carry all six security headers.
 - HTML has exactly one `Cache-Control` line,
   `public, max-age=0, must-revalidate`. A hashed asset has exactly one,
   `public, max-age=31536000, immutable`.
+- `/build-id` answers 200 with exactly one `Cache-Control` line, `no-store`,
+  and `Content-Type: text/plain; charset=utf-8`.
 - HTML is compressed with gzip, br or zstd.
 - The CSP allows scripts from the origin only. The landing page has a JSON-LD
   block and no other inline script.
@@ -303,9 +319,10 @@ npx --yes wrangler@4.171.0 versions list
 npx --yes wrangler@4.171.0 rollback <version-id> --message "Roll back to <version-id>"
 ```
 
-Without a version ID, Wrangler restores the version that was uploaded before
-the latest one. Wrangler can roll back only to the 100 most recent versions.
-The rollback restores the files too. It runs no check, so run
+Without a version ID, Wrangler deploys the version of the deployment before
+the newest one. After an automatic rollback, that is the build that failed.
+Always give a version ID. Wrangler can roll back only to the 100 most recent
+versions. The rollback restores the files too. It runs no check, so run
 `scripts/verify-website.sh https://splitbrief.b4r7.dev` after it.
 `/build-id` then shows the identity of the restored build.
 
@@ -314,9 +331,12 @@ The rollback restores the files too. It runs no check, so run
 1. Edit `origin` in `website/site.json`. The build and the workflow read it
    from there. Merge the change to `main`.
 2. Add the new host as a Custom Domain of `splitbrief-website`. Its zone must
-   be on Cloudflare, as in [Connect the domain](#connect-the-domain).
+   be on Cloudflare, as in [Connect the domain](#connect-the-domain). Apply the
+   [zone settings](#zone-settings) to its zone.
 3. Run the workflow. It builds with the new origin and checks the new host.
-4. Submit the new sitemap to the search engines.
+4. Remove the old Custom Domain, if the Worker has one. Delete its certificate
+   under **SSL/TLS → Edge Certificates**.
+5. Submit the new sitemap to the search engines.
 
 ## Publish the npm link
 

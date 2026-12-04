@@ -68,7 +68,7 @@ The docs implementation remains separable from the landing:
 
 1. Remove `docs/`, `build/catalog.ts`, `build/catalog.test.ts`, `build/docs.ts`, `build/markdown.ts`, `build/discovery.ts`, `build/discovery.test.ts`, `src/docs.ts`, `src/features/docs/` and `tests/e2e/docs.e2e.ts`. Remove the docs screenshot steps in `tests/e2e/shots.e2e.ts`. Without the catalog, the build emits no sitemap, `robots.txt` or `llms.txt`; write a static `public/robots.txt` if you still want one.
 2. Remove the `docsSite` import and plugin from `vite.config.ts`, and return the build input to `index.html` and `404.html`. Remove the docs entry from `knip.json`; narrow the entry exceptions in `dependency-cruiser.config.cjs` back to `src/main.ts`.
-3. Point the docs links in `build/header.ts`, `index.html` and `404.html` back to GitHub, and update the corresponding assertion in `page.e2e.ts`. Remove the docs checks from `scripts/verify-website.sh` and the `/docs` rules from `public/_redirects`.
+3. Point the docs links in `build/header.ts`, `index.html` and `404.html` back to GitHub, and update the corresponding assertion in `page.e2e.ts`. Remove the docs checks from `../scripts/verify-website.sh`, the `/docs` rules from `public/_redirects` and the `/docs` lines in `../deploy/WEBSITE_DEPLOYMENT.md`.
 4. Run `npm uninstall --save-dev marked --ignore-scripts`, then `npm run check`.
 
 Keep the canonical repository Markdown, `build/header.*`, `build/site.ts`, `site.json`, npm instructions and shared runtime modules. The landing animations do not depend on the docs feature.

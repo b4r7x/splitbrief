@@ -142,6 +142,7 @@ expect_redirect() {
 expect_redirect /docs 301 /docs/
 expect_redirect /index.html 301 /
 expect_redirect /docs/index.html 301 /docs/
+expect_redirect /docs/index 301 /docs/
 expect_redirect /docs/getting-started 301 /docs/getting-started/
 expect_redirect /docs/getting-started/index.html 301 /docs/getting-started/
 # html_handling serves 404.html at /404 and redirects the file name there.
@@ -173,6 +174,17 @@ for path in / /docs/getting-started/; do
   fetch "${path}" || continue
   expect_cache_control "${path}" "public, max-age=0, must-revalidate"
 done
+
+# The deploy workflow polls /build-id, so no cache may keep an old identity.
+if expect_status /build-id 200; then
+  expect_cache_control /build-id "no-store"
+  value="$(header_value "${headers}" Content-Type)"
+  if [ "${value}" = "text/plain; charset=utf-8" ]; then
+    pass "GET /build-id Content-Type: ${value}"
+  else
+    fail "GET /build-id Content-Type is '${value}', expected 'text/plain; charset=utf-8'"
+  fi
+fi
 
 landing=""
 csp=""

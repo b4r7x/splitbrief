@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           for path in website/wrangler.jsonc scripts/verify-website.sh; do
             if ! gh api "repos/${GH_REPOSITORY}/contents/${path}?ref=${TARGET_SHA}" --silent; then
-              echo "::error::${TARGET_SHA} has no ${path}. This workflow deploys only commits from after the website moved to Cloudflare Workers."
+              echo "::error::${TARGET_SHA} has no ${path}, or is not a commit of this repository. This workflow deploys only commits from after the website moved to Cloudflare Workers."
               exit 1
             fi
           done
@@ -172,8 +172,14 @@ jobs:
           npm ci --ignore-scripts
           npm run build
 
-      # The Cloudflare credentials live on the Wrangler steps alone. The install,
-      # the build and the live check run without them.
+      # The Cloudflare credentials live on the deploy and rollback steps alone.
+      # The installs, the build and the live check run without them, so no install
+      # script of Wrangler's dependencies sees them. The later steps reuse this
+      # install from the npx cache.
+      - name: Install Wrangler
+        working-directory: website
+        run: npx --yes wrangler@4.171.0 --version
+
       - name: Deploy to Cloudflare
         id: deploy
         working-directory: website

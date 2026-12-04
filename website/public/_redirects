@@ -3,5 +3,8 @@
 /index.html / 301
 /docs /docs/ 301
 /docs/index.html /docs/ 301
+# Keep this static rule above the first rule with a placeholder. /docs/:slug
+# would send /docs/index to /docs/index/, and html_handling sends that back.
+/docs/index /docs/ 301
 /docs/:slug/index.html /docs/:slug/ 301
 /docs/:slug /docs/:slug/ 301

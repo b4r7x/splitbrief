@@ -1,6 +1,7 @@
 # Rules match the request path, also when the answer is the 404 page or a
-# redirect, and apply in file order. Two rules that set one header are joined
-# with a comma, so each later rule detaches Cache-Control before it sets it.
+# redirect. The matching rules apply in byte order of their paths, so /* comes
+# first. Two rules that set one header are joined with a comma, so each other
+# rule detaches Cache-Control before it sets its own.
 
 /*
   X-Content-Type-Options: nosniff
