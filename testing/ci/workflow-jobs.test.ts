@@ -125,6 +125,24 @@ describe('CI workflow topology', () => {
     expect(runCommands(jobOf(website, 'website'))).toContain('npm run check');
   });
 
+  it('deploys the website only after the website check passes on the deployed commit', () => {
+    const deploy = YAML.parse(readWorkflow('deploy-website.yml')) as {
+      jobs: Record<string, { uses?: string; with?: Record<string, unknown>; needs?: string[] }>;
+    };
+    expect(deploy.jobs.website).toMatchObject({
+      uses: './.github/workflows/website.yml',
+      with: { ref: `\${{ needs.validate-request.outputs.target_sha }}` },
+    });
+    expect(deploy.jobs.deploy?.needs).toEqual(['validate-request', 'website']);
+
+    const website = parseWorkflow('website.yml');
+    expect(Object.hasOwn(website.on, 'workflow_call')).toBe(true);
+    const checkout = jobOf(website, 'website').steps.find((step) =>
+      step.uses?.startsWith('actions/checkout@'),
+    );
+    expect(checkout?.with?.ref).toBe(`\${{ inputs.ref }}`);
+  });
+
   it('gives static typechecking a 4 GB heap', () => {
     const typecheck = jobOf(ci, 'static').steps.find((step) => step.run === 'npm run typecheck');
     expect(typecheck?.env?.NODE_OPTIONS).toBe('--max-old-space-size=4096');

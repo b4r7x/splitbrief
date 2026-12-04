@@ -125,8 +125,7 @@ export function describeGuide(source: string, markdown: string) {
 }
 
 // Titles for every Markdown file a published page links to. Unpublished guides take the
-// heading of their source under docs/, which the production image also copies; any other
-// file takes its file name, so a local build and the image build read the same titles.
+// heading of their source under docs/; any other file takes its file name.
 async function linkTitles(pages: readonly Guide[]) {
   const titles = new Map(pages.map((page) => [page.source, page.title]));
   const linked = new Set<string>();

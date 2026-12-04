@@ -1,30 +1,21 @@
 #!/usr/bin/env bash
-# Pre-deploy check of the website image: build it, run it on a free local port,
-# and check the serving contract that production depends on (status codes, the
-# 404 page, relative redirects, security headers, caching, gzip, CSP).
+# Check the serving contract of a deployed website origin: status codes, the 404
+# page, relative redirects, security headers, caching, compression and CSP. The
+# deploy workflow runs it after each deploy.
 #
-# Run from anywhere; the build context is the repository root.
-#   scripts/verify-website-image.sh
-# Environment:
-#   WEBSITE_IMAGE_TAG  image tag to build and run (default splitbrief-website:verify)
-#   SKIP_BUILD=1       run the tag that already exists instead of building it
+#   scripts/verify-website.sh https://splitbrief.b4r7.dev
+#   scripts/verify-website.sh https://splitbrief-website.<subdomain>.workers.dev
 set -Eeuo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-tag="${WEBSITE_IMAGE_TAG:-splitbrief-website:verify}"
-
-if [ "${SKIP_BUILD:-0}" != "1" ]; then
-  echo "Building ${tag}"
-  docker build --platform linux/amd64 -f "${repo_root}/deploy/website.Dockerfile" -t "${tag}" "${repo_root}"
+if [ "$#" -ne 1 ] || [[ ! "$1" =~ ^https?://[^/]+/?$ ]]; then
+  echo "Usage: $0 <origin>, for example https://splitbrief.b4r7.dev" >&2
+  exit 2
 fi
+base="${1%/}"
 
-container=""
 headers_file="$(mktemp)"
 body_file="$(mktemp)"
 cleanup() {
-  if [ -n "${container}" ]; then
-    docker rm -f "${container}" > /dev/null 2>&1 || true
-  fi
   rm -f "${headers_file}" "${body_file}"
 }
 trap cleanup EXIT
@@ -32,20 +23,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-container="$(docker run -d --platform linux/amd64 -p 127.0.0.1::8080 "${tag}")"
-host_port="$(docker port "${container}" 8080/tcp | head -n 1)"
-base="http://127.0.0.1:${host_port##*:}"
-
-deadline=$((SECONDS + 30))
-until curl -fsS -o /dev/null --max-time 2 "${base}/" 2> /dev/null; do
-  if [ "${SECONDS}" -ge "${deadline}" ]; then
-    echo "The container did not answer ${base}/ within 30s." >&2
-    docker logs "${container}" >&2 || true
-    exit 1
-  fi
-  sleep 1
-done
-echo "Serving ${tag} at ${base}"
+echo "Checking ${base}"
 
 failures=0
 pass() { printf 'PASS  %s\n' "$1"; }
@@ -81,6 +59,13 @@ header_value() {
     }'
 }
 
+# Number of lines that carry a header, matched case-insensitively.
+header_count() {
+  printf '%s\n' "$1" | awk -v name="$2" '
+    tolower(substr($0, 1, length(name) + 1)) == tolower(name) ":" { count++ }
+    END { print count + 0 }'
+}
+
 expect_status() {
   local path="$1" want="$2"
   fetch "${path}" || return 1
@@ -89,6 +74,20 @@ expect_status() {
   else
     fail "GET ${path} -> ${status}, expected ${want}"
     return 1
+  fi
+}
+
+# _headers joins two matching rules with a comma, so a second rule that does not
+# detach Cache-Control first shows as a longer value, and a second header line
+# would hide behind the first one header_value reads.
+expect_cache_control() {
+  local path="$1" want="$2" value count
+  value="$(header_value "${headers}" Cache-Control)"
+  count="$(header_count "${headers}" Cache-Control)"
+  if [ "${count}" = "1" ] && [ "${value}" = "${want}" ]; then
+    pass "GET ${path} Cache-Control: ${value}"
+  else
+    fail "GET ${path} Cache-Control is '${value}' in ${count} line(s), expected one line '${want}'"
   fi
 }
 
@@ -124,26 +123,29 @@ for path in /this-page-does-not-exist/ /docs/dogfooding/; do
   fi
 done
 
-# Traefik terminates TLS in front of nginx, so a redirect must stay relative.
+# A relative Location keeps the visitor on the origin they used.
 expect_redirect() {
-  local path="$1" want="$2" location
+  local path="$1" want_status="$2" want="$3" location
   fetch "${path}" || return 0
   location="$(header_value "${headers}" Location)"
-  if [ "${status}" != "301" ]; then
-    fail "GET ${path} -> ${status}, expected 301"
+  if [ "${status}" != "${want_status}" ]; then
+    fail "GET ${path} -> ${status}, expected ${want_status}"
   elif [[ "${location}" != /* || "${location}" == //* ]]; then
-    fail "GET ${path} -> 301 with a non-relative Location '${location}'"
+    fail "GET ${path} -> ${status} with a non-relative Location '${location}'"
   elif [ "${location}" != "${want}" ]; then
-    fail "GET ${path} -> 301 ${location}, expected ${want}"
+    fail "GET ${path} -> ${status} ${location}, expected ${want}"
   else
-    pass "GET ${path} -> 301 ${location}"
+    pass "GET ${path} -> ${status} ${location}"
   fi
 }
 
-expect_redirect /docs /docs/
-expect_redirect /index.html /
-expect_redirect /docs/index.html /docs/
-expect_redirect /docs/getting-started /docs/getting-started/
+expect_redirect /docs 301 /docs/
+expect_redirect /index.html 301 /
+expect_redirect /docs/index.html 301 /docs/
+expect_redirect /docs/getting-started 301 /docs/getting-started/
+expect_redirect /docs/getting-started/index.html 301 /docs/getting-started/
+# html_handling serves 404.html at /404 and redirects the file name there.
+expect_redirect /404.html 307 /404
 
 for path in / /docs /this-page-does-not-exist/; do
   fetch "${path}" || continue
@@ -169,12 +171,7 @@ done
 
 for path in / /docs/getting-started/; do
   fetch "${path}" || continue
-  value="$(header_value "${headers}" Cache-Control)"
-  if [ "${value}" = "public, max-age=0, must-revalidate" ]; then
-    pass "GET ${path} Cache-Control: ${value}"
-  else
-    fail "GET ${path} Cache-Control is '${value}', expected 'public, max-age=0, must-revalidate'"
-  fi
+  expect_cache_control "${path}" "public, max-age=0, must-revalidate"
 done
 
 landing=""
@@ -191,25 +188,19 @@ else
   asset="${asset%\"}"
   asset="/assets/${asset#*assets/}"
   if fetch "${asset}"; then
-    value="$(header_value "${headers}" Cache-Control)"
-    if [[ "${value}" == *max-age=31536000* && "${value}" == *immutable* ]]; then
-      pass "GET ${asset} Cache-Control: ${value}"
-    else
-      fail "GET ${asset} Cache-Control is '${value}', expected max-age=31536000 and immutable"
-    fi
+    expect_cache_control "${asset}" "public, max-age=31536000, immutable"
   fi
 fi
 
-# nginx does not compress HEAD responses, so this is a GET. --compressed asks
-# for gzip and decodes the body, so a broken gzip stream is a transport error.
+# --compressed asks for every encoding curl supports and decodes the body, so a
+# broken stream is a transport error. The edge picks gzip, br or zstd.
 for path in / /docs/getting-started/; do
   fetch "${path}" --compressed || continue
   value="$(header_value "${headers}" Content-Encoding)"
-  if [ "${value}" = "gzip" ]; then
-    pass "GET ${path} Content-Encoding: gzip"
-  else
-    fail "GET ${path} Content-Encoding is '${value}', expected gzip"
-  fi
+  case "${value}" in
+    gzip | br | zstd) pass "GET ${path} Content-Encoding: ${value}" ;;
+    *) fail "GET ${path} Content-Encoding is '${value}', expected gzip, br or zstd" ;;
+  esac
 done
 
 # script-src 'self' blocks inline scripts. A JSON-LD block is data, not a script,

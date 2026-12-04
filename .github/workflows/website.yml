@@ -27,6 +27,13 @@ on:
       - 'testing/helpers/hermetic-env.ts'
       - 'src/utils/redact/assignment.ts'
       - '.github/workflows/website.yml'
+  # The website deploy runs this check on the commit it deploys.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check out. Empty checks out the commit of the event.
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,6 +48,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '22'
