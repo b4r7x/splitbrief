@@ -60,7 +60,7 @@ Links between published Markdown files resolve locally, preserving section ancho
 
 `public/favicon.svg` is the `[ / ]` mark. `public/social.png` is the 1200 × 630 sharing image: the header wordmark and the landing headline in the site's own fonts, rendered once with Chromium. Replace it with an image of the same size if the headline changes. `404.html` is a built page with the shared header, fonts and `src/styles/not-found.css`. The server returns it for a missing page at any depth, so the build rewrites its asset URLs to start at the site root.
 
-To change the domain, edit `origin` in `site.json`. Until the package is on npm, the install panel says that the first npm release is coming and links the repository. When the package is on npm, set `npm.published` to `true`. The install panel then shows `npm install -g splitbrief` and links the npm page; the JSON-LD and `llms.txt` also name the npm URL. The production image, the server contract and the deploy procedure are in [`deploy/WEBSITE_DEPLOYMENT.md`](../deploy/WEBSITE_DEPLOYMENT.md).
+To change the domain, edit `origin` in `site.json`. Until the package is on npm, the install panel says that the first npm release is coming and links the repository. When the package is on npm, set `npm.published` to `true`. The install panel then shows `npm install -g splitbrief` and links the npm page; the JSON-LD and `llms.txt` also name the npm URL. The serving rules are in `public/_headers`, `public/_redirects` and `wrangler.jsonc`. The deploy procedure is in [`deploy/WEBSITE_DEPLOYMENT.md`](../deploy/WEBSITE_DEPLOYMENT.md).
 
 ## Removing the documentation site
 
@@ -68,7 +68,7 @@ The docs implementation remains separable from the landing:
 
 1. Remove `docs/`, `build/catalog.ts`, `build/catalog.test.ts`, `build/docs.ts`, `build/markdown.ts`, `build/discovery.ts`, `build/discovery.test.ts`, `src/docs.ts`, `src/features/docs/` and `tests/e2e/docs.e2e.ts`. Remove the docs screenshot steps in `tests/e2e/shots.e2e.ts`. Without the catalog, the build emits no sitemap, `robots.txt` or `llms.txt`; write a static `public/robots.txt` if you still want one.
 2. Remove the `docsSite` import and plugin from `vite.config.ts`, and return the build input to `index.html` and `404.html`. Remove the docs entry from `knip.json`; narrow the entry exceptions in `dependency-cruiser.config.cjs` back to `src/main.ts`.
-3. Point the docs links in `build/header.ts`, `index.html` and `404.html` back to GitHub, and update the corresponding assertion in `page.e2e.ts`. The live checks in `.github/workflows/deploy-website.yml` and the checks in `scripts/verify-website-image.sh` request docs routes; remove those checks too.
+3. Point the docs links in `build/header.ts`, `index.html` and `404.html` back to GitHub, and update the corresponding assertion in `page.e2e.ts`. Remove the docs checks from `scripts/verify-website.sh` and the `/docs` rules from `public/_redirects`.
 4. Run `npm uninstall --save-dev marked --ignore-scripts`, then `npm run check`.
 
 Keep the canonical repository Markdown, `build/header.*`, `build/site.ts`, `site.json`, npm instructions and shared runtime modules. The landing animations do not depend on the docs feature.

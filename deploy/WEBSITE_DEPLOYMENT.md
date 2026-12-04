@@ -2,105 +2,194 @@
 
 This runbook deploys the SPLITBRIEF website to production at
 `https://splitbrief.b4r7.dev`. The website is a static Vite build. Only the
-maintainer runs the deploy.
+maintainer runs the deploy. The host resolves only after you
+[connect the domain](#connect-the-domain).
 
 ## What is deployed and how
 
-- One Docker image: `ghcr.io/b4r7x/splitbrief-website`. nginx serves the static
-  build on port 8080 as a non-root user.
-- `deploy/website.Dockerfile` builds the site and copies it into the image. The
-  build context is the repository root, because the build reads `docs/` and
-  `CHANGELOG.md` next to `website/`.
-- `deploy/website-nginx.conf` holds the serving rules: 301 to the trailing-slash
-  form, 301 from `…/index.html` to the directory, a real 404 with the `404.html`
-  body, long cache for `/assets/`, revalidation for everything else, and the
-  security headers from `deploy/nginx-security-headers.conf`.
+- One Cloudflare Worker: `splitbrief-website`. It has static assets only and no
+  Worker script. Cloudflare serves the files of `website/dist/` from its edge.
+- `website/wrangler.jsonc` configures the Worker: its name, the compatibility
+  date, the asset directory `./dist` and `not_found_handling: "404-page"`. A
+  request for a missing page gets `404.html` with status 404.
+- `website/public/` holds three files that set the serving rules. Vite copies
+  them into `dist/`. Wrangler reads them and does not upload them.
+  - `_headers` puts six security headers on every response, redirects and the
+    404 page included. Responses get
+    `Cache-Control: public, max-age=0, must-revalidate`, except two paths:
+    `/assets/*` caches for one year as `immutable`, and `/build-id` is
+    `no-store`.
+  - `_redirects` answers 301 from `/index.html`, `/docs`, `/docs/index.html`,
+    `/docs/<guide>` and `/docs/<guide>/index.html` to the directory with its
+    trailing slash. Cloudflare answers the other forms with a 307, for example
+    `/404.html` to `/404`.
+  - `.assetsignore` keeps the Playwright test copies (`/e2e-*`) out of the
+    upload.
+- The build reads `docs/` and `CHANGELOG.md` from the repository root, so it
+  runs in a full checkout.
 - The workflow `.github/workflows/deploy-website.yml` (Actions name
-  **Deploy Website**) builds the image, pushes the tag `<sha>`, scans the pushed
-  digest with Trivy, and moves the tag `:prod` to that scanned digest.
-- A Coolify **Docker Image** resource pulls `:prod`. The workflow calls its
-  webhook. Coolify does not build anything.
-- Coolify has no registry credentials, so the GHCR package must be public.
-  Before the workflow moves `:prod`, it pulls the image manifest anonymously.
-  If that pull fails, the run stops and `:prod` does not move.
-- Coolify's Traefik terminates TLS and routes the domain to port 8080.
+  **Deploy Website**) checks the request and the target commit. It then runs
+  the website check `.github/workflows/website.yml` on that commit, builds the
+  site and runs `wrangler deploy` in `website/`.
 - Each build writes a unique build identity, `<sha>-<run id>-<run attempt>`, to
-  `/build-id`. The digest record holds the digest and this identity.
-- The workflow then checks the live site. It first waits until `/build-id`
-  serves the identity of the promoted image. A rebuild of the live commit gets
-  a new identity, so the old container cannot pass this check. If a check
-  fails, the workflow moves `:prod` back to the previous digest and calls the
-  webhook again.
-- Before it moves `:prod`, the workflow reads the current `:prod` digest. A
-  missing `:prod` means a first deploy. Any other read error stops the run, and
-  `:prod` does not move.
+  `/build-id`.
+- The workflow then checks the live site. It first waits up to 5 minutes until
+  `/build-id` serves the identity of this build. A redeploy of the live commit
+  gets a new identity, so the previous version cannot pass this check. Then it
+  runs `scripts/verify-website.sh` against the production origin.
+- If the live check fails or is cancelled after a successful deploy, the
+  workflow runs `wrangler rollback`. A Worker version holds its static assets,
+  so the rollback restores the whole previous site.
+- The Worker also answers on its `workers.dev` URL,
+  `https://splitbrief-website.<subdomain>.workers.dev`, with the same version.
 
-`website/site.json` is the one home of the public origin. The workflow reads the
-origin from it with `jq -r .origin website/site.json`. nginx is host-agnostic
-and names no domain.
+`website/site.json` is the one home of the public origin. The deploy job reads
+the origin from the `site.json` of the commit that it deploys. The Worker
+config names no host.
 
 ## Prerequisites
 
-- A VPS with Coolify installed.
-- DNS: an `A` record and an `AAAA` record for `splitbrief.b4r7.dev` that point
-  to the VPS. Add the same records for `www.splitbrief.b4r7.dev`.
-- TLS: Coolify's Traefik gets the certificate from Let's Encrypt. Port 80 must
-  be open for the HTTP-01 challenge.
-- Firewall: allow `80/tcp` and `443/tcp` from the internet. Keep SSH for
-  management only. Do not publish container port 8080 on the host.
+- A Cloudflare account.
+- The `b4r7.dev` zone in that account before the first workflow run. See
+  [Connect the domain](#connect-the-domain).
+- Node 22 and npm for the manual deploy, and bash and curl for the check
+  script.
 
 ## Maintainer setup, in order
 
+Do the steps in this order. A workflow run before the domain reaches the Worker
+fails the `/build-id` wait.
+
 1. **GitHub environment.** Create the environment `production` in the
    repository settings. Add yourself as a required reviewer.
-2. **Coolify API token.** In Coolify, create an API token that can deploy.
-   Store it as the `production` environment secret `COOLIFY_TOKEN`.
-3. **Coolify resource.** Create a Docker Image resource with these settings.
-   Do not start it yet, because the image does not exist yet.
-   - Image: `ghcr.io/b4r7x/splitbrief-website:prod`
-   - Port: `8080`
-   - Domain: `https://splitbrief.b4r7.dev`
-   - Health check path: `/`
-   - Health check host: `127.0.0.1`
-   - Auto Deploy: off
-4. **Health check host.** Use `127.0.0.1`, not `localhost`. Coolify runs the
-   health check inside the container with `wget`. On Alpine, `localhost` can
-   resolve to `::1` first, and nginx listens on IPv4 only. With `localhost`,
-   diffgazer saw every deploy marked unhealthy and rolled back. The image's own
-   `HEALTHCHECK` also uses `127.0.0.1`.
-5. **www alias.** Add `https://www.splitbrief.b4r7.dev` to the same resource.
-   Set Coolify's redirect option to redirect www to non-www (a permanent
-   redirect). Do this in Coolify, not in nginx.
-6. **Webhook secret.** Coolify shows the deploy webhook URL only after the
-   resource exists. Copy it into the `production` environment secret
-   `COOLIFY_WEBHOOK_WEBSITE`.
-7. **Artifact retention.** Keep the repository artifact retention at 90 days.
-   It caps the digest records, and with them the rollback window.
-8. **First run.** Run the workflow (see below). Wait until the job
-   **Build and Scan Website** finishes. That job pushes the first image, so the
-   GHCR package `splitbrief-website` now exists. GitHub creates a new package
-   as private.
-9. **Make the package public.** GitHub now asks for the `production` approval.
-   Do not approve it yet. Open the package from the **Packages** list of the
-   repository, then open **Package settings**. Set the visibility to
-   **Public**. Make sure that the package is linked to
-   the repository `b4r7x/splitbrief`.
-10. **Approve the first deploy.** Approve the `production` environment. The
-    workflow pulls the image anonymously before it moves `:prod`. If the
-    package is still private, the run fails with a "not publicly pullable"
-    error and `:prod` does not move. Make the package public, then run the
-    workflow again.
-11. **Check the resource.** The workflow calls the Coolify webhook. The
-    webhook deploys the resource, and that deploy starts it. The live checks
-    then wait up to 5 minutes for the site. Make sure that Coolify shows the
-    resource as running. If the live checks failed because the resource did
-    not start, start it in Coolify, then run the workflow again.
+2. **Old secrets.** Delete the two secrets of the old image pipeline. No
+   workflow reads them now. If the repository still has the container package
+   `splitbrief-website` from that pipeline, delete it too.
 
-You can also confirm the visibility by hand with an anonymous pull:
+   ```sh
+   gh secret delete COOLIFY_TOKEN --env production
+   gh secret delete COOLIFY_WEBHOOK_WEBSITE --env production
+   ```
+
+3. **First deploy, by hand.** The first deploy creates the Worker, so it runs
+   with your own Cloudflare login. Run it from the repository root of a clean
+   checkout of `main`:
+
+   ```sh
+   npx --yes wrangler@4.171.0 login
+   printf '%s\n' "$(git rev-parse HEAD)-manual-1" > website/public/build-id
+   (cd website && npm ci --ignore-scripts && npm run build && npx --yes wrangler@4.171.0 deploy)
+   ```
+
+   Wrangler prints the `workers.dev` URL of the Worker. If the account has no
+   `workers.dev` subdomain yet, Wrangler asks you to register one. Check the
+   deploy, then delete the stamp. `website/public/build-id` is gitignored, and
+   local builds do not need it.
+
+   ```sh
+   curl -fsS https://splitbrief-website.<subdomain>.workers.dev/build-id
+   scripts/verify-website.sh https://splitbrief-website.<subdomain>.workers.dev
+   rm website/public/build-id
+   ```
+
+   The first command prints the identity that you stamped.
+4. **API token.** Create an account-owned API token with the Workers role
+   **Editor**, scoped to the Worker `splitbrief-website`. That role can deploy
+   the Worker, list its versions and roll it back. It cannot create or delete a
+   Worker, which is why the first deploy uses your login. The token needs no
+   zone permission. See
+   [Workers roles](https://developers.cloudflare.com/workers/authorization/workers/).
+   Store the token and your Cloudflare account ID as `production` environment
+   secrets:
+
+   ```sh
+   gh secret set CLOUDFLARE_API_TOKEN --env production
+   gh secret set CLOUDFLARE_ACCOUNT_ID --env production
+   ```
+
+5. **Domain.** Follow [Connect the domain](#connect-the-domain).
+6. **First workflow run.** Follow [Run the deploy](#run-the-deploy). A green
+   run proves that the token can deploy.
+
+## Connect the domain
+
+`splitbrief.b4r7.dev` has no DNS record today, and the `b4r7.dev` zone uses
+Hostinger name servers. A Workers Custom Domain needs an active Cloudflare zone
+([Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)).
+A route also needs a proxied record in a Cloudflare zone
+([Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/)).
+Cloudflare onboards only a domain one level below a public suffix, so the zone
+is `b4r7.dev`, not `splitbrief.b4r7.dev`.
+
+**Owner decision: the zone move changes DNS for every `b4r7.dev` host.** On the
+Free and Pro plans, the zone needs a full setup. You replace the Hostinger name
+servers with the Cloudflare name servers. The move covers every `b4r7.dev`
+host, not only this site: the apex, the mail records and your other sites under
+`b4r7.dev`, also the sites that you move to Workers. Cloudflare then answers DNS
+for all of them. The CNAME setup keeps the current name servers, but it needs a
+Business or Enterprise plan. Read
+[Full setup](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/)
+and [CNAME setup](https://developers.cloudflare.com/dns/zone-setups/partial-setup/)
+before you decide. To keep `b4r7.dev` at Hostinger, serve the site from a
+domain that is already on Cloudflare, and follow
+[Change the origin](#change-the-origin).
+
+### Move the zone
+
+Skip this part when `b4r7.dev` is already on Cloudflare.
+
+1. In the Cloudflare dashboard, select **Onboard a domain** and enter
+   `b4r7.dev`. See
+   [Onboard a domain](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/).
+2. Compare the records that Cloudflare imported with the records at Hostinger:
+   the apex, the mail records and every other host. Add each missing record.
+   Give each record the proxy status that its host needs.
+3. If DNSSEC is on for `b4r7.dev`, turn it off at the registrar before you
+   change the name servers. Turn it on in Cloudflare after the zone is active.
+4. At the registrar, replace the Hostinger name servers with the two name
+   servers that Cloudflare assigned. Wait until Cloudflare shows the zone as
+   active.
+
+### Zone settings
+
+These settings apply to the whole zone, so they reach every proxied `b4r7.dev`
+host.
+
+- Turn **Always Use HTTPS** on.
+- Turn **Email Address Obfuscation** off. Cloudflare turns it on for a new
+  zone.
+- Keep **Rocket Loader** off.
+- Do not turn on Web Analytics with automatic setup for this host.
+
+The CSP in `website/public/_headers` allows scripts from the origin only
+(`script-src 'self'`). The last three features insert scripts that this CSP
+blocks. The
+[CSP requirements](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/content-security-policies/#product-requirements)
+list `'unsafe-inline'` for Scrape Shield, which holds Email Address
+Obfuscation, `ajax.cloudflare.com` for Rocket Loader and
+`static.cloudflareinsights.com` for Web Analytics. Do not widen the CSP for
+them.
+
+### Attach the domain
+
+Open **Workers & Pages**, select `splitbrief-website`, then
+**Settings → Domains & Routes → Add → Custom Domain**. Enter
+`splitbrief.b4r7.dev`. Cloudflare creates the DNS record and the certificate.
+
+The site has no `www` host, so `www.splitbrief.b4r7.dev` gets no Custom Domain,
+DNS record or redirect.
+
+`website/wrangler.jsonc` names no route. So `wrangler deploy` leaves the Custom
+Domain as it is, and the API token needs no zone permission. The Worker also
+stays on its `workers.dev` URL.
+
+### Check the domain
+
+Run these checks, then run the workflow:
 
 ```sh
-docker logout ghcr.io
-docker pull ghcr.io/b4r7x/splitbrief-website:prod
+scripts/verify-website.sh https://splitbrief.b4r7.dev
+curl -sI http://splitbrief.b4r7.dev/ | grep -iE '^(HTTP|location)'  # redirect to https://splitbrief.b4r7.dev/
 ```
 
 ## Run the deploy
@@ -108,94 +197,54 @@ docker pull ghcr.io/b4r7x/splitbrief-website:prod
 1. Open **Actions → Deploy Website → Run workflow**.
 2. Select the branch `main`. The workflow refuses every other ref.
 3. Type `deploy` in `confirm_production`.
-4. Leave `image_sha` empty to deploy `main` HEAD.
-5. Approve the `production` environment when GitHub asks.
+4. Leave `deploy_sha` empty to deploy `main` HEAD.
+5. Approve the `production` environment when GitHub asks. GitHub asks after
+   the website check passes.
 
-The workflow refuses a SHA that has no green `CI` push run on `main`. The `CI`
-job `website` must also be green in that run. `CI` cancels a running push run
-when a newer push arrives, so an older SHA can have no completed run. Deploy the
-newer SHA in that case.
+The workflow refuses a SHA that has no green `CI` push run on `main`. `CI`
+cancels a running push run when a newer push arrives, so an older SHA can have
+no completed run. Deploy the newer SHA in that case.
 
-Trivy blocks the promotion on a HIGH or CRITICAL finding. Follow
-[Update the base images](#update-the-base-images), then run the workflow again.
+The workflow also refuses a SHA without `website/wrangler.jsonc` or
+`scripts/verify-website.sh`. A commit from before the move to Cloudflare has
+neither, and this workflow cannot deploy it.
 
-## Local check before a deploy
+Before the build, the workflow runs the website check on the SHA: typecheck,
+lint, structure checks, unit tests and e2e tests. One deploy runs at a time. A
+second run waits until the first one ends.
 
-Run the check from the repository root. The build needs network access for
-`npm ci`.
+## Check a deployed site
+
+Run the check from the repository root. It checks a deployed origin and builds
+nothing:
 
 ```sh
-scripts/verify-website-image.sh
+scripts/verify-website.sh https://splitbrief.b4r7.dev
+scripts/verify-website.sh https://splitbrief-website.<subdomain>.workers.dev
 ```
 
-The script builds the image, runs it on a free local port and removes the
-container when it stops. It prints one `PASS` or `FAIL` line per check and
-exits non-zero if a check fails. It checks these points:
+The workflow runs the same script against production after each deploy. The
+script prints one `PASS` or `FAIL` line per check. It exits with 1 if a check
+fails, and with 2 if the argument is not an origin. It checks these points:
 
-- `/`, `/docs/`, a guide, `sitemap.xml`, `robots.txt`, `llms.txt`,
-  `favicon.svg` and `social.png` answer 200.
+- `/`, `/docs/`, `/docs/getting-started/`, `sitemap.xml`, `robots.txt`,
+  `llms.txt`, `favicon.svg` and `social.png` answer 200.
 - A missing page and the unpublished guide `/docs/dogfooding/` answer 404 with
   the 404 page. The 404 page links its assets from `/assets/`, and they load.
-- `/docs`, `/index.html`, `/docs/index.html` and a guide without its slash
-  answer 301 with a relative `Location`.
+- `/docs`, `/index.html`, `/docs/index.html`, `/docs/getting-started` and
+  `/docs/getting-started/index.html` answer 301 with a relative `Location`.
+  `/404.html` answers 307 with the relative `Location` `/404`.
 - A 200, a 301 and a 404 response carry all six security headers.
-- HTML revalidates on every request. Hashed assets cache for one year as
-  `immutable`.
-- nginx compresses HTML with gzip.
+- HTML has exactly one `Cache-Control` line,
+  `public, max-age=0, must-revalidate`. A hashed asset has exactly one,
+  `public, max-age=31536000, immutable`.
+- HTML is compressed with gzip, br or zstd.
 - The CSP allows scripts from the origin only. The landing page has a JSON-LD
   block and no other inline script.
 
-Set `WEBSITE_IMAGE_TAG` to use another image tag. Set `SKIP_BUILD=1` to check
-an image that you built before. A local build has no `build-id`, because only
-the workflow writes `website/public/build-id`.
-
-## Update the base images
-
-The Dockerfile pins both base images by digest. Every rebuild of one commit
-gets the same OS packages. To take OS security fixes, bump the pinned digests.
-This is the normal path:
-
-1. Find the newest digest of the runtime base. Keep the same nginx major and
-   minor line if you can:
-
-   ```sh
-   docker buildx imagetools inspect nginx:<version>-alpine-slim
-   ```
-
-2. Do the same for the builder base `node:<version>-alpine<alpine>`.
-3. Put the new tags and digests into the `FROM` lines of
-   `deploy/website.Dockerfile`.
-4. Run `scripts/verify-website-image.sh`.
-5. Scan the image that the script built:
-
-   ```sh
-   trivy image --severity HIGH,CRITICAL --exit-code 1 splitbrief-website:verify
-   ```
-
-   Without a local Trivy, use the `aquasec/trivy` container:
-
-   ```sh
-   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-     aquasec/trivy image --severity HIGH,CRITICAL --exit-code 1 splitbrief-website:verify
-   ```
-
-6. Merge the change to `main` and run the deploy.
-
-Sometimes no upstream image has the fix yet. Then pin the fixed package in the
-runtime stage, for that package only:
-
-```dockerfile
-RUN apk add --no-cache --upgrade '<package>=<fixed-version>'
-```
-
-Take the fixed version from the Trivy report. Build, run the check and scan as
-in steps 4 and 5. Remove the line at the next base bump that includes the fix.
-If Alpine drops the pinned version, the build fails. Then bump the base or the
-pin. Never add an unpinned `apk upgrade`.
-
-The Dockerfile has one such line now. It pins `pcre2=10.49-r0` for
-CVE-2026-103111. Delete it when the pinned nginx base ships pcre2 10.49 or
-later.
+The `workers.dev` URL serves the same version as production. `npm run preview`
+in `website/` does not apply `_headers`, `_redirects` or the 404 handling, so
+the script fails there.
 
 ## Production verification
 
@@ -210,6 +259,7 @@ curl -sI $O/index.html | grep -iE '^(HTTP|location)'                           #
 curl -s -o /dev/null -w '%{http_code}\n' $O/docs/getting-started/              # 200
 curl -s -o /dev/null -w '%{http_code}\n' $O/this-page-does-not-exist/          # 404
 curl -s -o /dev/null -w '%{http_code}\n' $O/docs/dogfooding/                   # 404
+curl -sI $O/404.html | grep -iE '^(HTTP|location)'                             # 307, /404
 curl -sI $O/docs/getting-started | grep -iE '^(HTTP|location)'                 # 301, /docs/getting-started/
 curl -sI $O/docs/getting-started/index.html | grep -iE '^(HTTP|location)'      # 301, /docs/getting-started/
 curl -s -o /dev/null -w '%{http_code}\n' $O/robots.txt                         # 200
@@ -222,7 +272,7 @@ curl -s $O/build-id                                                            #
 The maintainer does these steps once, after the first deploy:
 
 1. Verify the domain in Google Search Console. Use the DNS TXT method, so no
-   verification file goes into the image.
+   verification file goes into the site.
 2. Submit the sitemap `https://splitbrief.b4r7.dev/sitemap.xml` in Search
    Console.
 3. Open Bing Webmaster Tools. Import the site from Google Search Console, or
@@ -230,44 +280,43 @@ The maintainer does these steps once, after the first deploy:
 
 ## Rollback
 
-1. Find the full 40-character SHA of the last good deploy. Its deploy run is in
-   the **Deploy Website** history.
-2. Run the workflow again from `main`, type `deploy`, and set `image_sha` to
-   that SHA.
+A failed or cancelled live check rolls back automatically. The manual first
+deploy gives the first workflow run a version to roll back to. If
+`wrangler deploy` itself fails, the workflow does not roll back. Read
+`/build-id` to see which build is live, and roll back by hand if you need to.
 
-The rollback does not build. It reads the scanned digest and the build identity
-that an earlier run of `deploy-website.yml` recorded for that SHA, moves `:prod`
-to the digest, calls the webhook and runs the live checks. The live checks wait
-for that build identity. Only the record of a successful deploy run
-from `main` is eligible. The newest such run wins. A failed or cancelled run
-can hold a record, but its image never passed the live checks, so the rollback
-ignores it. The digest record lives for 90 days. After that the rollback fails,
-and you must deploy a fresh build instead. The rollback SHA must also have a
-green `CI` run.
+To roll back by hand, use one of these two ways.
 
-A failed live check rolls back automatically. The first deploy has no previous
-`:prod`, so a failed first deploy has nothing to roll back to. The workflow
-reports this and leaves `:prod` on the failed image until the next deploy.
+**Redeploy an earlier commit.** Run the workflow again from `main`, type
+`deploy`, and set `deploy_sha` to the full 40-character SHA of the last good
+deploy. Its deploy run is in the **Deploy Website** history. The workflow
+rebuilds that commit and passes it through the same gates: a green `CI` run,
+the website check and the live check. The SHA must be from after the move to
+Cloudflare.
 
-## Move to another server
+**Restore an earlier version.** This way does not build, and it takes effect
+at once. Run these commands in `website/`, with your Cloudflare login or with
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment:
 
-1. Install Coolify on the new VPS.
-2. Create the Docker Image resource with the same settings as above.
-3. Put the new resource's webhook URL into `COOLIFY_WEBHOOK_WEBSITE`. Replace
-   `COOLIFY_TOKEN` if the new Coolify uses a new token.
-4. Change the `A` and `AAAA` records to the new VPS.
-5. Run the workflow, or start the resource in Coolify.
+```sh
+npx --yes wrangler@4.171.0 versions list
+npx --yes wrangler@4.171.0 rollback <version-id> --message "Roll back to <version-id>"
+```
 
-The image does not change. It names no host.
+Without a version ID, Wrangler restores the version that was uploaded before
+the latest one. Wrangler can roll back only to the 100 most recent versions.
+The rollback restores the files too. It runs no check, so run
+`scripts/verify-website.sh https://splitbrief.b4r7.dev` after it.
+`/build-id` then shows the identity of the restored build.
 
 ## Change the origin
 
 1. Edit `origin` in `website/site.json`. The build and the workflow read it
    from there. Merge the change to `main`.
-2. Create the DNS records for the new host.
-3. Change the domain of the Coolify resource.
-4. Run the workflow. It builds with the new origin and checks the new host.
-5. Submit the new sitemap to the search engines.
+2. Add the new host as a Custom Domain of `splitbrief-website`. Its zone must
+   be on Cloudflare, as in [Connect the domain](#connect-the-domain).
+3. Run the workflow. It builds with the new origin and checks the new host.
+4. Submit the new sitemap to the search engines.
 
 ## Publish the npm link
 
