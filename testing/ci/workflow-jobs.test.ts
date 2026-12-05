@@ -9,6 +9,7 @@ const REPO_ROOT = join(import.meta.dirname, '../..');
 const WORKFLOW_DIR = join(REPO_ROOT, '.github/workflows');
 
 type WorkflowStep = {
+  id?: string;
   uses?: string;
   with?: Record<string, unknown>;
   run?: string;
@@ -157,7 +158,7 @@ describe('CI workflow topology', () => {
   it('deploys the built website without an npm install, a build or an npm cache', () => {
     const deploy = jobOf(parseWorkflow('deploy-website.yml'), 'deploy');
     const setupNode = deploy.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
-    expect(runCommands(deploy).join('\n')).not.toMatch(/\bnpm\s+(ci|i|install|add|run)\b/);
+    expect(runCommands(deploy).join('\n')).not.toMatch(/\bnpm\b/);
     expect(setupNode?.with).not.toHaveProperty('cache');
     expect(setupNode?.with?.['package-manager-cache']).toBe(false);
   });
@@ -166,11 +167,16 @@ describe('CI workflow topology', () => {
     const workflow = parseWorkflow('deploy-website.yml');
     const build = jobOf(workflow, 'build');
     const deploy = jobOf(workflow, 'deploy');
-    const upload = build.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    const stamp = build.steps.findIndex((step) => step.id === 'stamp');
+    const upload = build.steps.findIndex((step) =>
+      step.uses?.startsWith('actions/upload-artifact@'),
+    );
     const download = deploy.steps.find((step) =>
       step.uses?.startsWith('actions/download-artifact@'),
     );
-    expect(upload?.with?.name).toBe(`website-\${{ steps.stamp.outputs.build_id }}`);
+    expect(build.steps[stamp]?.run).toContain(`echo "build_id=\${BUILD_ID}" >> "$GITHUB_OUTPUT"`);
+    expect(stamp).toBeLessThan(upload);
+    expect(build.steps[upload]?.with?.name).toBe(`website-\${{ steps.stamp.outputs.build_id }}`);
     expect(build.outputs?.build_id).toBe(`\${{ steps.stamp.outputs.build_id }}`);
     expect(deploy.env?.BUILD_ID).toBe(`\${{ needs.build.outputs.build_id }}`);
     expect(download?.with).toEqual({ name: `website-\${{ env.BUILD_ID }}`, path: 'website/dist' });
