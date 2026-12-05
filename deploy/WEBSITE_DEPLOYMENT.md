@@ -28,10 +28,16 @@ maintainer runs the deploy. The host resolves only after you
 - The build reads `docs/` and `CHANGELOG.md` from the repository root, so it
   runs in a full checkout.
 - The workflow `.github/workflows/deploy-website.yml` (Actions name
-  **Deploy Website**) checks the request and the target commit. It then runs
-  the website check `.github/workflows/website.yml` on that commit, builds the
-  site, installs Wrangler and runs `wrangler deploy` in `website/`. Only the
-  deploy and rollback steps get the Cloudflare secrets.
+  **Deploy Website**) checks the request and the target commit. Then two jobs
+  run on that commit at the same time: the website check
+  `.github/workflows/website.yml`, and a build job. The build job builds the
+  site and stores `website/dist/` as a run artifact. It has no access to the
+  `production` environment or its secrets.
+- The deploy job starts after both jobs pass. It downloads the artifact into
+  `website/dist/`, installs Wrangler and runs `wrangler deploy` in `website/`.
+  It runs no `npm ci` and no build, and it restores no npm cache. So no code
+  from the website's dependencies runs in the job that has the Cloudflare
+  secrets. In that job, only the deploy and rollback steps get the secrets.
 - Each build writes a unique build identity, `<sha>-<run id>-<run attempt>`, to
   `/build-id`.
 - The workflow then checks the live site. It first waits up to 5 minutes until
@@ -206,7 +212,9 @@ curl -sI http://splitbrief.b4r7.dev/ | grep -iE '^(HTTP|location)'  # redirect t
 3. Type `deploy` in `confirm_production`.
 4. Leave `deploy_sha` empty to deploy `main` HEAD.
 5. Approve the `production` environment when GitHub asks. GitHub asks after
-   the website check passes.
+   the website check and the build pass. The run keeps the build for 7 days.
+   If you approve later, the deploy job fails before it deploys. Run the
+   workflow again in that case.
 
 The workflow refuses a SHA that has no green `CI` push run on `main`. `CI`
 cancels a running push run when a newer push arrives, so an older SHA can have
@@ -216,7 +224,7 @@ The workflow also refuses a SHA without `website/wrangler.jsonc` or
 `scripts/verify-website.sh`. A commit from before the move to Cloudflare has
 neither, and this workflow cannot deploy it.
 
-Before the build, the workflow runs the website check on the SHA: typecheck,
+Before the deploy, the workflow runs the website check on the SHA: typecheck,
 lint, structure checks, unit tests and e2e tests. One deploy runs at a time. A
 second run waits until the first one ends.
 

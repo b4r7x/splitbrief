@@ -15,6 +15,7 @@ type WorkflowStep = {
   env?: Record<string, string>;
 };
 type WorkflowJob = {
+  environment?: string;
   'timeout-minutes'?: number;
   strategy?: { matrix?: { shard?: number[] } };
   steps: WorkflowStep[];
@@ -133,7 +134,7 @@ describe('CI workflow topology', () => {
       uses: './.github/workflows/website.yml',
       with: { ref: `\${{ needs.validate-request.outputs.target_sha }}` },
     });
-    expect(deploy.jobs.deploy?.needs).toEqual(['validate-request', 'website']);
+    expect(deploy.jobs.deploy?.needs).toEqual(['validate-request', 'website', 'build']);
 
     const website = parseWorkflow('website.yml');
     expect(Object.hasOwn(website.on, 'workflow_call')).toBe(true);
@@ -141,6 +142,33 @@ describe('CI workflow topology', () => {
       step.uses?.startsWith('actions/checkout@'),
     );
     expect(checkout?.with?.ref).toBe(`\${{ inputs.ref }}`);
+  });
+
+  it('builds the website in a job without the production environment or its secrets', () => {
+    const build = jobOf(parseWorkflow('deploy-website.yml'), 'build');
+    const upload = build.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(build.environment).toBeUndefined();
+    expect(JSON.stringify(build)).not.toContain('secrets.');
+    expect(upload?.with).toMatchObject({ path: 'website/dist/', 'include-hidden-files': true });
+  });
+
+  it('deploys the built website without an npm install, a build or an npm cache', () => {
+    const deploy = jobOf(parseWorkflow('deploy-website.yml'), 'deploy');
+    const setupNode = deploy.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+    expect(runCommands(deploy).join('\n')).not.toMatch(/\bnpm (ci|install|run)\b/);
+    expect(setupNode?.with).not.toHaveProperty('cache');
+    expect(setupNode?.with?.['package-manager-cache']).toBe(false);
+  });
+
+  it('downloads the uploaded build into the asset directory of the deploy job', () => {
+    const workflow = parseWorkflow('deploy-website.yml');
+    const upload = jobOf(workflow, 'build').steps.find((step) =>
+      step.uses?.startsWith('actions/upload-artifact@'),
+    );
+    const download = jobOf(workflow, 'deploy').steps.find((step) =>
+      step.uses?.startsWith('actions/download-artifact@'),
+    );
+    expect(download?.with).toEqual({ name: upload?.with?.name, path: 'website/dist' });
   });
 
   it('gives static typechecking a 4 GB heap', () => {

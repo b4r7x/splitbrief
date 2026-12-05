@@ -120,20 +120,22 @@ jobs:
     with:
       ref: ${{ needs.validate-request.outputs.target_sha }}
 
-  deploy:
-    name: Build and Deploy
-    needs: [validate-request, website]
+  # The build runs code from the website's whole dependency tree, so it runs in
+  # its own job, without the production environment and its secrets. Only the
+  # built files and the build identity go to the deploy job.
+  build:
+    name: Build Website
+    needs: validate-request
     runs-on: ubuntu-latest
-    # The live check can spend five minutes. The budget leaves room for the build,
-    # the upload and a rollback after a failed check.
-    timeout-minutes: 15
-    environment: production
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
       # Unique to this run, also on a redeploy of the live commit, so the live
       # check proves that the origin serves this upload.
       BUILD_ID: ${{ needs.validate-request.outputs.target_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      build_id: ${{ steps.stamp.outputs.build_id }}
     steps:
       - name: Checkout deployed SHA
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -148,6 +150,64 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
 
+      # Vite copies website/public/ into the build output, so the live site serves
+      # /build-id.
+      - name: Stamp build identity
+        id: stamp
+        run: |
+          printf '%s\n' "${BUILD_ID}" > website/public/build-id
+          echo "build_id=${BUILD_ID}" >> "$GITHUB_OUTPUT"
+
+      # The build is the last write to website/dist before the upload.
+      - name: Build website
+        working-directory: website
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      # website/dist is the asset directory of website/wrangler.jsonc. Its
+      # .assetsignore is a dot file, and Wrangler reads it from there.
+      - name: Upload the built site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website-${{ env.BUILD_ID }}
+          path: website/dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy Website
+    needs: [validate-request, website, build]
+    runs-on: ubuntu-latest
+    # The live check can spend five minutes. The budget leaves room for the
+    # download, the Wrangler install, the upload and a rollback after a failed
+    # check.
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    env:
+      BUILD_ID: ${{ needs.build.outputs.build_id }}
+    steps:
+      # This job runs no npm install and no build. It deploys the files of the
+      # build job and needs the checkout only for website/wrangler.jsonc,
+      # website/site.json and scripts/verify-website.sh.
+      - name: Checkout deployed SHA
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          ref: ${{ needs.validate-request.outputs.target_sha }}
+          persist-credentials: false
+
+      # setup-node restores the npm cache by default, because the root
+      # package.json names npm. Other jobs write that cache, and it holds the npx
+      # cache that the Wrangler steps run from.
+      - name: Set up Node
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
       # website/site.json is the one home of the public origin. The deployed SHA's
       # copy names the origin that build was made for.
       - name: Read site origin
@@ -161,22 +221,16 @@ jobs:
           fi
           echo "site_origin=${origin}" >> "$GITHUB_OUTPUT"
 
-      # Vite copies website/public/ into the build output, so the live site serves
-      # /build-id.
-      - name: Stamp build identity
-        run: printf '%s\n' "${BUILD_ID}" > website/public/build-id
+      # The built files go to the asset directory and nowhere else.
+      - name: Download the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website-${{ env.BUILD_ID }}
+          path: website/dist
 
-      # The build is the last write to website/dist before the upload.
-      - name: Build website
-        working-directory: website
-        run: |
-          npm ci --ignore-scripts
-          npm run build
-
-      # The Cloudflare credentials live on the deploy and rollback steps alone.
-      # The installs, the build and the live check run without them, so no install
-      # script of Wrangler's dependencies sees them. The later steps reuse this
-      # install from the npx cache.
+      # The Cloudflare credentials live on the deploy and rollback steps alone, so
+      # no install script of Wrangler's dependencies sees them. This job runs no
+      # other install, so the later steps run this Wrangler from the npx cache.
       - name: Install Wrangler
         working-directory: website
         run: npx --yes wrangler@4.171.0 --version
