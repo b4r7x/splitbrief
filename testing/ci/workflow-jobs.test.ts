@@ -16,6 +16,8 @@ type WorkflowStep = {
 };
 type WorkflowJob = {
   environment?: string;
+  env?: Record<string, string>;
+  outputs?: Record<string, string>;
   'timeout-minutes'?: number;
   strategy?: { matrix?: { shard?: number[] } };
   steps: WorkflowStep[];
@@ -155,20 +157,23 @@ describe('CI workflow topology', () => {
   it('deploys the built website without an npm install, a build or an npm cache', () => {
     const deploy = jobOf(parseWorkflow('deploy-website.yml'), 'deploy');
     const setupNode = deploy.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
-    expect(runCommands(deploy).join('\n')).not.toMatch(/\bnpm (ci|install|run)\b/);
+    expect(runCommands(deploy).join('\n')).not.toMatch(/\bnpm\s+(ci|i|install|add|run)\b/);
     expect(setupNode?.with).not.toHaveProperty('cache');
     expect(setupNode?.with?.['package-manager-cache']).toBe(false);
   });
 
-  it('downloads the uploaded build into the asset directory of the deploy job', () => {
+  it('downloads the build, named by the identity of the build job, into the asset directory of the deploy job', () => {
     const workflow = parseWorkflow('deploy-website.yml');
-    const upload = jobOf(workflow, 'build').steps.find((step) =>
-      step.uses?.startsWith('actions/upload-artifact@'),
-    );
-    const download = jobOf(workflow, 'deploy').steps.find((step) =>
+    const build = jobOf(workflow, 'build');
+    const deploy = jobOf(workflow, 'deploy');
+    const upload = build.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    const download = deploy.steps.find((step) =>
       step.uses?.startsWith('actions/download-artifact@'),
     );
-    expect(download?.with).toEqual({ name: upload?.with?.name, path: 'website/dist' });
+    expect(upload?.with?.name).toBe(`website-\${{ steps.stamp.outputs.build_id }}`);
+    expect(build.outputs?.build_id).toBe(`\${{ steps.stamp.outputs.build_id }}`);
+    expect(deploy.env?.BUILD_ID).toBe(`\${{ needs.build.outputs.build_id }}`);
+    expect(download?.with).toEqual({ name: `website-\${{ env.BUILD_ID }}`, path: 'website/dist' });
   });
 
   it('gives static typechecking a 4 GB heap', () => {
