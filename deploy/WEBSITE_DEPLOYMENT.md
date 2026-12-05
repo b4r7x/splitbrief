@@ -220,11 +220,11 @@ Before the build, the workflow runs the website check on the SHA: typecheck,
 lint, structure checks, unit tests and e2e tests. One deploy runs at a time. A
 second run waits until the first one ends.
 
-Do not run `wrangler deploy` or `wrangler rollback` by hand while a workflow
-run is in progress. The manual change becomes the newest deployment. If the
-live check then fails, the automatic rollback gives no version ID, so it
-restores the build of this run and not the version before it. See
-[Rollback](#rollback).
+Do not change the Worker's deployments by hand, with Wrangler or in the
+dashboard, while a workflow run is in progress. The manual change becomes the
+newest deployment. If the live check then fails, the automatic rollback gives
+no version ID, so it restores the build of this run and not the version before
+it. See [Rollback](#rollback).
 
 ## Check a deployed site
 

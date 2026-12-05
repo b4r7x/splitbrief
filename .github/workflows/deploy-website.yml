@@ -11,7 +11,8 @@ on:
         description: >-
           Optional: full 40-char commit SHA on main to build and deploy instead of
           main HEAD, for example to roll back. It passes the same CI gate, website
-          check and live check, and its tree must hold website/wrangler.jsonc.
+          check and live check, and its tree must hold website/wrangler.jsonc and
+          scripts/verify-website.sh.
         required: false
         type: string
 
