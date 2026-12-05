@@ -168,13 +168,18 @@ describe('CI workflow topology', () => {
     const build = jobOf(workflow, 'build');
     const deploy = jobOf(workflow, 'deploy');
     const stamp = build.steps.findIndex((step) => step.id === 'stamp');
+    const buildWebsite = build.steps.findIndex((step) => step.run?.includes('npm run build'));
     const upload = build.steps.findIndex((step) =>
       step.uses?.startsWith('actions/upload-artifact@'),
     );
     const download = deploy.steps.find((step) =>
       step.uses?.startsWith('actions/download-artifact@'),
     );
+    expect(build.steps[stamp]?.run).toContain(
+      `printf '%s\\n' "\${BUILD_ID}" > website/public/build-id`,
+    );
     expect(build.steps[stamp]?.run).toContain(`echo "build_id=\${BUILD_ID}" >> "$GITHUB_OUTPUT"`);
+    expect(stamp).toBeLessThan(buildWebsite);
     expect(stamp).toBeLessThan(upload);
     expect(build.steps[upload]?.with?.name).toBe(`website-\${{ steps.stamp.outputs.build_id }}`);
     expect(build.outputs?.build_id).toBe(`\${{ steps.stamp.outputs.build_id }}`);
