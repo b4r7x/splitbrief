@@ -12,7 +12,15 @@ function readScripts(): Record<string, string> {
   return manifest.scripts ?? {};
 }
 
-describe('package.json publish scripts', () => {
+describe('package manifest', () => {
+  it('declares Node 22 or newer in the package and root lock entry', () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
+
+    expect(manifest.engines.node).toBe('>=22.0.0');
+    expect(lock.packages[''].engines.node).toBe(manifest.engines.node);
+  });
+
   it('builds exactly once per publish, via prepare', () => {
     const scripts = readScripts();
 

@@ -246,7 +246,7 @@ Every scenario copies the record of each of its runs to `.test-artifacts/live/pa
 ## Tests pass locally but fail in CI (or vice versa)
 
 Diagnostic checklist:
-- Node version: `engines.node` is `^22.0.0 || ^24.0.0`. Check that `node --version` reports major 22 (CI) or 24 (the release workflow).
+- Use Node 22 or newer. To reproduce a CI failure, check `node --version` against the workflow. CI uses Node 22 and the release workflow uses Node 24.
 - `CI`: GitHub sets `CI=true`, and Ink paints no frames when `CI` is on. The `unit` and `integration` test steps set `CI=false`. A shell that exports `CI=1` makes Ink tests fail locally; run them with `CI=false npm test`.
 - Temp dir state: some tests write under `os.tmpdir()`. A test that fails because an earlier run left files there is a defect: give it its own temp dir and clean it up. `rm -rf $TMPDIR/splitbrief-*` only confirms the cause; it is not the fix.
 - A test that fails on some runs only: run the file alone several times to reproduce, then find the race, the clock read or the shared state, and fix it. A re-run that passes is never a fix.

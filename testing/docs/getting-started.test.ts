@@ -43,6 +43,13 @@ describe('maturity disclosure', () => {
 });
 
 describe('install story', () => {
+  it.each([
+    ['README.md', readme],
+    ['docs/GETTING-STARTED.md', gettingStarted],
+  ])('%s names the minimum supported Node version', (_path, doc) => {
+    expect(doc).toContain('Node 22 or newer');
+  });
+
   it('README and docs/GETTING-STARTED.md agree on the install story', () => {
     const globalInstall = /npm install -g splitbrief/;
     expect(globalInstall.test(readme)).toBe(globalInstall.test(gettingStarted));

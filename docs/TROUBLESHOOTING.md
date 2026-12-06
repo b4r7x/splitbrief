@@ -95,7 +95,7 @@ Other runner outcomes (`spawn-not-found`, `protocol-failure`, `incompatible-vers
 
 ### Symptom: `splitbrief requires Node.js 22 or newer`, `SyntaxError: Unexpected token`, or `engine "node" is incompatible`
 
-Run `node --version`. Use Node.js 22 or 24. Reinstall SPLITBRIEF with `npm install -g splitbrief` after changing Node.js versions.
+Run `node --version`. Use Node 22 or newer. Reinstall SPLITBRIEF with `npm install -g splitbrief` after changing Node.js versions.
 
 ### Symptom: Run Readiness is blocked
 

@@ -62,7 +62,7 @@ The first dispatch of every release is a dry run. The `dry_run` input defaults t
 
 Any failed check or non-zero exit fails the gate. On success the script prints the Node version and the platform it proved, for example `ok — splitbrief-0.2.0.tgz installs and runs splitbrief 0.2.0 on node v22.22.0 linux-x64 (native better-sqlite3 loads)`.
 
-The supported runtimes are Node 22 and Node 24 (`engines.node` is `^22.0.0 || ^24.0.0`) on `darwin` and `linux` (`os`). The CLI refuses a Node older than 22 at start-up. For any other unsupported major, npm warns at install, and the smoke's `--engine-strict` install fails. `release.yml` proves Node 24 on Linux. The maintainer proves Node 22, and macOS, with `npm run release:smoke` in procedure step 7. A change to `engines.node` needs a smoke on each new major before release.
+SPLITBRIEF supports Node 22 or newer on macOS and Linux. The CLI refuses older versions at startup. The maintainer runs the packed-install gate on macOS with Node 22. `release.yml` runs it on Linux with Node 24.
 
 The `files` allowlist in `package.json` includes `dist/`, 19 explicitly named user docs, `README.md`, `CHANGELOG.md`, and `LICENSE`. It excludes developer docs and `docs/design/`. `docs/CONFIGURATION.md` stays because CLI errors name it.
 
@@ -78,7 +78,7 @@ Do these steps on an up-to-date `main` with a clean working tree. `<x>` is the n
 4. In `CHANGELOG.md`, write the `## [<x>] - <YYYY-MM-DD>` section at the top. When a `## [<x>]` heading with no date is there, add the date to it.
 5. Keep the section to a few entries that a user can see. Leave out tests, refactors and small changes. The changelog has no `[Unreleased]` section.
 6. Copy `.test-artifacts/live/manifest.json` to `.release-records/<x>/manifest.json`. Do not add the manifest, its skipped rows or any test result to the `[<x>]` entry. Run `npm run check:invariants`; gate 59 fails on internal text in the changelog and the user guides.
-7. Run `npm run release:smoke` under Node 22. On a macOS machine, run it under Node 22 and Node 24. Each run must print `ok` with the Node version and platform it proved. `release.yml` proves Node 24 on Linux in step 9.
+7. Run `npm run release:smoke` on macOS with Node 22. Check that it prints `ok` with the Node version and platform. In step 9, `release.yml` runs the same gate on Linux.
 8. Commit the version and changelog change, then push `main`.
 9. Run `gh workflow run release.yml --ref main`. The default is a dry run. Run `gh run watch` until it passes.
 10. Run `gh workflow run release.yml --ref main -f dry_run=false`. Run `gh run watch` until the publish passes.

@@ -8,6 +8,7 @@
 
 ### Changed
 
+- SPLITBRIEF supports Node 22 or newer.
 - Recovery lists replacement tools found on PATH and shows their last known readiness. The panel and headless output show when a tool still needs a check.
 - The quickstart now starts with one command. The guides explain current plan approval, checks and recovery.
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.

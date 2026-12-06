@@ -6,7 +6,7 @@ Install SPLITBRIEF, choose your coding tools and run a small change in your proj
 
 ## 1. Install SPLITBRIEF
 
-Use Node.js 22 or 24 on macOS, Linux or WSL. Work in a Git repository with at least one commit.
+Use Node 22 or newer on macOS, Linux or WSL. Work in a Git repository with at least one commit.
 
 ```bash
 npm install -g splitbrief

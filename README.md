@@ -6,7 +6,7 @@ SPLITBRIEF is an open-source CLI that pairs two AI coding tools. One plans the c
 
 ## Install and run
 
-You'll need Node.js 22 or 24, macOS, Linux or WSL, and a Git repository with at least one commit.
+You'll need Node 22 or newer, macOS, Linux or WSL, and a Git repository with at least one commit.
 
 Install SPLITBRIEF from npm.
 
