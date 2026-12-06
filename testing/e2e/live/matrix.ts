@@ -25,7 +25,7 @@ const PIN_FALLBACKS: Readonly<Record<string, string>> = {
   'kilo-code': 'kilo/kilo-auto/free',
   cursor: 'gpt-5.3-codex-low-fast',
   copilot: 'claude-haiku-4.5',
-  antigravity: 'gemini-3.8-flash-low',
+  antigravity: 'gemini-4-neon-low',
 };
 
 export function resolveReleaseMatrixSeat(tool: string): LiveSeat {

@@ -21,7 +21,7 @@ The matrix makes real CLI calls and spends real tokens. The npm script sets `SPL
 | `SPLITBRIEF_LIVE_SKIP` | Comma-separated CLI tool ids whose rows SKIP, ready or not, with reason `listed in SPLITBRIEF_LIVE_SKIP`. Any unlisted not-ready tool FAILS its row. |
 | `SPLITBRIEF_REAL_CLI_<TOOL>_MODEL` | Per-tool model-pin override, e.g. `SPLITBRIEF_REAL_CLI_CODEX_MODEL`. Pins above the cost ceiling (`opus`, `fable`, `sol`) are refused. |
 
-Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash`, `command-code` → `deepseek/deepseek-v4.1-flash-fast` and `antigravity` → `gemini-3.8-flash-low`. No runtime model discovery is needed.
+Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash`, `command-code` → `deepseek/deepseek-v4.1-flash-fast` and `antigravity` → `gemini-4-neon-low`. No runtime model discovery is needed.
 
 ## The manifest
 

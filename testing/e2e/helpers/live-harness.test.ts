@@ -41,7 +41,7 @@ describe('live matrix default pins', () => {
       'deepseek/deepseek-v4.1-flash-fast',
     );
     expect(resolveReleaseMatrixSeat('opencode').model).toBe('opencode-go/deepseek-v4.1-flash');
-    expect(resolveReleaseMatrixSeat('antigravity').model).toBe('gemini-3.8-flash-low');
+    expect(resolveReleaseMatrixSeat('antigravity').model).toBe('gemini-4-neon-low');
   });
 
   it('keeps env overrides and the cost ceiling for model pins', () => {

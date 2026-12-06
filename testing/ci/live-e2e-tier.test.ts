@@ -255,7 +255,7 @@ describe('live e2e tier documentation', () => {
       expect(doc).toContain('.release-records/<x>/manifest.json');
       expect(doc).not.toContain('not verified live');
       expect(doc).toContain('opencode-go/deepseek-v4.1-flash');
-      expect(doc).toContain('gemini-3.8-flash-low');
+      expect(doc).toContain('gemini-4-neon-low');
       expect(doc).toContain('deepseek/deepseek-v4.1-flash-fast');
     }
     const rule = releasing.slice(
