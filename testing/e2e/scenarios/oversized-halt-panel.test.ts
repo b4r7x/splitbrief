@@ -16,7 +16,11 @@ import { makeSummary } from '#testing/helpers/factories/summary.js';
 import { flushEffects, type renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import {
+  nextRecoveryResolution,
+  openHaltedRun,
+  settleOpenedRuns,
+} from '../helpers/halted-run-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -116,16 +120,14 @@ describe('e2e: a halt too large for its event', () => {
     });
     await flushEffects();
 
+    const resolution = nextRecoveryResolution();
     screen.stdin.write('a');
+    await resolution;
 
-    await vi.waitFor(async () => {
-      const { events } = await readRunEvents(ref);
-      expect(
-        events.flatMap((event) =>
-          event.type === 'recovery_action_selected' ? [event.action] : [],
-        ),
-      ).toEqual(['retry-same-worker', 'end-run']);
-    });
+    const { events } = await readRunEvents(ref);
+    expect(
+      events.flatMap((event) => (event.type === 'recovery_action_selected' ? [event.action] : [])),
+    ).toEqual(['retry-same-worker', 'end-run']);
   });
 
   it('keeps the halt in the `continue --json` record and leaves out its files', async () => {

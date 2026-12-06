@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createElement } from 'react';
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
@@ -15,7 +15,6 @@ import { prepareExecution } from '../../../src/engine/runners/prepare-execution/
 import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
-import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { recoveryNoticeStore } from '../../../src/stores/workflow/recovery-notice.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
@@ -29,7 +28,11 @@ import {
   dependentPlan,
   startToHalt,
 } from '../helpers/consult-failure-halt.js';
-import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import {
+  nextRecoveryResolution,
+  openHaltedRun,
+  settleOpenedRuns,
+} from '../helpers/halted-run-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -270,25 +273,13 @@ writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});`,
   await vi.waitFor(() =>
     expect(stripAnsiStyles(opened.screen.lastFrame())).toMatch(/(?:▌|\|) a {2}End run/u),
   );
-  const ended = Promise.withResolvers<void>();
-  onTestFinished(
-    eventsStore.subscribe(() => {
-      if (
-        eventsStore
-          .get()
-          .events.some(
-            (event) =>
-              event.type === 'recovery_resolved' &&
-              event.issueId === issue.id &&
-              event.action === 'end-run' &&
-              event.outcome === 'aborted',
-          )
-      )
-        ended.resolve();
-    }),
-  );
+  const resolution = nextRecoveryResolution();
   ui.stdin.write('\r');
-  await ended.promise;
+  expect(await resolution).toMatchObject({
+    issueId: issue.id,
+    action: 'end-run',
+    outcome: 'aborted',
+  });
   expect(readState(fixture, sessionId).closed?.as).toBe('ended');
 });
 

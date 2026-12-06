@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { expect, type Mock, vi } from 'vitest';
+import { expect, type Mock, onTestFinished, vi } from 'vitest';
 import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
@@ -11,6 +11,7 @@ import type { RunRecord } from '../../../src/core/sessions/run/record.js';
 import { readRunRecord } from '../../../src/core/sessions/run/record-io.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import type { SessionRef } from '../../../src/core/types/session-ref.js';
+import type { EngineEventOf } from '../../../src/engine/events/types.js';
 import type { PreparedExecution } from '../../../src/engine/runners/prepare-execution/prepared.js';
 import type { RunWorkflowFn } from '../../../src/features/workflow/hooks/use-run-loop.js';
 import { hydrateRun } from '../../../src/features/workflow/run-history.js';
@@ -18,6 +19,7 @@ import { routerStore } from '../../../src/stores/navigation/router.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { flushSessionDrafts, saveSessionDraft } from '../../../src/stores/ui/session-drafts.js';
 import { terminalSizeStore } from '../../../src/stores/ui/terminal-size.js';
+import { eventsStore } from '../../../src/stores/workflow/events/state.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { flushEffects, renderFeature, type RenderViewport } from '#testing/helpers/ink.js';
 import { prepareWorkflowExecution } from '#testing/helpers/workflow-screen.js';
@@ -28,6 +30,17 @@ type RunViewport = RenderViewport & { readonly isSmall?: boolean };
 
 /** Every engine entry an opened screen made, until `settleOpenedRuns` waits for it. */
 const openedEngines: Mock<RunWorkflowFn>[] = [];
+
+export function nextRecoveryResolution(): Promise<EngineEventOf<'recovery_resolved'>> {
+  const resolution = Promise.withResolvers<EngineEventOf<'recovery_resolved'>>();
+  onTestFinished(
+    eventsStore.subscribe(() => {
+      const event = eventsStore.get().events.at(-1);
+      if (event?.type === 'recovery_resolved') resolution.resolve(event);
+    }),
+  );
+  return resolution.promise;
+}
 
 /**
  * Waits until each engine entry of the screens opened so far has ended. A real engine still

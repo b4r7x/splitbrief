@@ -19,7 +19,11 @@ import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { flushEffects, type renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
-import { openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
+import {
+  nextRecoveryResolution,
+  openHaltedRun,
+  settleOpenedRuns,
+} from '../helpers/halted-run-screen.js';
 import {
   cli,
   createStopContinueFixture,
@@ -163,8 +167,10 @@ describe('e2e: the planner says a brief cannot be done', () => {
       screen.stdin.write('\t');
       await expect.poll(frame).toContain('⏎ confirm');
       await flushEffects();
+      const resolution = nextRecoveryResolution();
       screen.stdin.write('\r');
-      await vi.waitFor(async () => expect(await selectedActions(ref)).toEqual([recommended]));
+      await resolution;
+      expect(await selectedActions(ref)).toEqual([recommended]);
     },
   );
 
