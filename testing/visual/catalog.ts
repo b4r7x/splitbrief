@@ -1740,6 +1740,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-review-after-fix-brief',
+      title: 'Workflow · review between the fix brief and the next call',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'review-after-fix-brief',
+        title: 'The fix brief passed and the next review is starting',
+        kind: 'review',
+        marker: 'Review · reviewing changes',
+      },
+      elements: [{ id: 'composer', title: 'Review activity after the fix brief' }],
+    }),
+    defineScenario({
       id: 'workflow-review-stuck-planner',
       viewports: WIDE_VIEWPORTS,
       title: 'Workflow · a stuck review answered by the planner',

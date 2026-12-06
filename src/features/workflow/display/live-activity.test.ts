@@ -41,7 +41,7 @@ function startBuild() {
   addEvent(makeTaskStart({ ts: FIRST_BRIEF_START, total: 2 }));
 }
 
-function buildStatusAt(now: number) {
+function liveStatusAt(now: number) {
   const lifecycle = lifecycleStore.get();
   const view = runViewStore.get();
   const operations = operationsStore.get();
@@ -392,7 +392,7 @@ describe('deriveLiveStatus', () => {
   it('shows no BUILD duration between T001 and T002', () => {
     startBuild();
     addEvent(makeTaskComplete({ ts: 12_000 }));
-    expect(buildStatusAt(4_743_000)).toEqual({
+    expect(liveStatusAt(4_743_000)).toEqual({
       parts: [{ text: 'Implementing…', tone: 'implementer' }],
       stageStart: 0,
       waitedMs: 0,
@@ -409,14 +409,14 @@ describe('deriveLiveStatus', () => {
       addEvent(makeTaskComplete({ ts: 12_000 }));
       addEvent(makeTaskStart({ taskId: taskId(id), index: 1, total: 2, ts }));
     }
-    expect(buildStatusAt(ts + 7_000)).toMatchObject({ stageStart: ts, waitedMs: 0 });
+    expect(liveStatusAt(ts + 7_000)).toMatchObject({ stageStart: ts, waitedMs: 0 });
     resetWorkflow();
   });
 
   it('counts the time before a retry and excludes the time parked in the same brief', () => {
     startBuild();
     addEvent(makeRetry({ ts: 8_000 }));
-    expect.soft(buildStatusAt(10_000)).toMatchObject({
+    expect.soft(liveStatusAt(10_000)).toMatchObject({
       stageStart: FIRST_BRIEF_START,
       waitedMs: 0,
     });
@@ -428,10 +428,10 @@ describe('deriveLiveStatus', () => {
       source: 'user',
       step: { kind: 'brief', taskId: taskId('T001'), attempt: 1 },
     });
-    expect(buildStatusAt(20_000)).toBeNull();
+    expect(liveStatusAt(20_000)).toBeNull();
     addEvent({ type: 'workflow_resumed', ts: 100_000, phase: 'implementing' });
     addEvent(makeTaskStart({ ts: 103_000, total: 2 }));
-    expect(buildStatusAt(110_000)).toMatchObject({ stageStart: 97_000, waitedMs: 0 });
+    expect(liveStatusAt(110_000)).toMatchObject({ stageStart: 97_000, waitedMs: 0 });
     resetWorkflow();
   });
 
@@ -506,6 +506,28 @@ describe('deriveLiveStatus', () => {
     expect(status?.parts.map((part) => part.text).join('')).toBe(verb);
   });
 
+  it('has no review clock between a fix brief and the next reviewer operation', () => {
+    const gap = deriveLiveStatus({
+      ...base,
+      phase: 'final-review',
+      phaseFirstSeen: { implementing: 5_000, 'final-review': 120_000 },
+      resumedAt: 90_000,
+      now: 914_000,
+    });
+    expect(gap).toMatchObject({ stageStart: 0, waitedMs: 0 });
+  });
+
+  it('keeps the review gap untimed when a planner status marks the phase', () => {
+    resetWorkflow();
+    try {
+      addEvent({ type: 'workflow_started', ts: 1_000, phase: 'final-review', feature: 'test' });
+      addEvent(makePlannerStatus({ ts: 2_000, phase: 'final-review' }));
+      expect(liveStatusAt(5_000)).toMatchObject({ stageStart: 0, waitedMs: 0 });
+    } finally {
+      resetWorkflow();
+    }
+  });
+
   it('counts the stage from the later of its opening and the run resuming', () => {
     const resumedMidStage = deriveLiveStatus({
       ...base,
@@ -514,14 +536,6 @@ describe('deriveLiveStatus', () => {
       resumedAt: 90_000,
     });
     expect(resumedMidStage?.stageStart).toBe(90_000);
-
-    const openedAfterResume = deriveLiveStatus({
-      ...base,
-      phase: 'final-review',
-      phaseFirstSeen: { implementing: 5_000, 'final-review': 120_000 },
-      resumedAt: 90_000,
-    });
-    expect(openedAfterResume?.stageStart).toBe(120_000);
 
     const firstStage = deriveLiveStatus({ ...base, phase: 'researching', resumedAt: 90_000 });
     expect(firstStage?.stageStart).toBe(90_000);
@@ -752,14 +766,15 @@ describe('deriveLiveStatus', () => {
         usage: null,
         warnings: [],
       };
-      const verb = deriveLiveStatus({
+      const status = deriveLiveStatus({
         ...base,
         phase: 'final-review',
         reviewerLabel: 'GPT-6 Astra',
         activeOperation,
-      })
-        ?.parts.map((part) => part.text)
-        .join('');
+        phaseFirstSeen: { 'final-review': 500 },
+      });
+      expect(status?.stageStart).toBe(activeOperation.startedAt);
+      const verb = status?.parts.map((part) => part.text).join('');
       expect(verb).toMatch(/^Review · /);
       expect(verb?.toLowerCase()).toContain(role);
       expect(verb).not.toContain('GPT-6 Astra');
@@ -892,7 +907,7 @@ it.each(['planner', 'escalation'] as const)(
     addEvent(
       makeRunnerCallStarted({ phase: 'escalating', role, taskId: taskId('T001'), ts: 60_000 }),
     );
-    expect(buildStatusAt(60_000)).toEqual({
+    expect(liveStatusAt(60_000)).toEqual({
       parts: [{ text: 'Answering the consult…', tone: 'planner' }],
       stageStart: 60_000,
       waitedMs: 0,
@@ -923,7 +938,7 @@ it('restores the brief working clock after the consult ends', () => {
     }),
   );
   addEvent(makeRetry({ ts: 64_000 }));
-  expect(buildStatusAt(65_000)).toEqual({
+  expect(liveStatusAt(65_000)).toEqual({
     parts: [{ text: 'Implementing…', tone: 'implementer' }],
     stageStart: FIRST_BRIEF_START,
     waitedMs: 0,
@@ -954,7 +969,7 @@ it('keeps the check clock ahead of the consult clock', () => {
 it('keeps the task REVIEW clock ahead of the active brief clock', () => {
   startBuild();
   addEvent(makeRunnerCallStarted({ phase: 'implementing', role: 'review', ts: 60_000 }));
-  const status = buildStatusAt(64_000);
+  const status = liveStatusAt(64_000);
   expect(status).toMatchObject({
     stageStart: 60_000,
     waitedMs: 0,

@@ -10576,6 +10576,23 @@ const projections = [
   implementationRetryProjection,
   reviewFixProjection,
   reviewFixCyclesProjection,
+  {
+    ...reviewFixCyclesProjection,
+    scenarioId: scenarioId('workflow-review-after-fix-brief'),
+    events: [
+      ...reviewFixCyclesProjection.events.slice(0, -3),
+      {
+        type: 'full_suite',
+        ts: FIXED_TS + 4_900,
+        phase: 'final-review',
+        status: 'done',
+        moment: 'plan',
+        id: 'K1',
+        command: 'npm test',
+        passed: true,
+      },
+    ],
+  },
   reviewStuckPlannerProjection,
   rejectedRerunProjection,
   applyRereviewProjection,

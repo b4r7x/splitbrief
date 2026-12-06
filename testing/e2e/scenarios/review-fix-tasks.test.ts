@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -9,6 +10,12 @@ import type { ReviewAnswer } from '../../../src/core/schemas/review/verdict.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { deriveRunStatus } from '../../../src/core/sessions/run/status.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
+import { configStore } from '../../../src/stores/project/config.js';
+import { addEvent } from '../../../src/stores/workflow/actions/event.js';
+import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
+import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { renderFeature } from '#testing/helpers/ink.js';
 import { activateSafeCliShimPath } from '#testing/helpers/compatible-cli-shim.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
@@ -350,6 +357,25 @@ describe('e2e: a failed final review creates fix tasks', () => {
     const replay = await readRunEvents({ projectDir: target.projectDir, sessionId });
     expect(replay.diagnostics.skipped).toBe(0);
     const events = replay.events;
+    const fixDone = events.findIndex(
+      (event) => event.type === 'task_completed' && event.taskId === 'T003',
+    );
+    const nextReview = events.findLastIndex(
+      (event) => event.type === 'review_started' && event.scope === 'final',
+    );
+    expect(fixDone).toBeGreaterThan(-1);
+    expect(nextReview).toBeGreaterThan(fixDone);
+    resetWorkflow();
+    configStore.load(target.projectDir);
+    for (const event of events.slice(0, nextReview)) addEvent(event);
+    const footer = renderFeature(createElement(InputFooter, { width: 120 }));
+    try {
+      expect(stripAnsiStyles(footer.lastFrame()).trimEnd()).toMatch(/Review · reviewing changes$/u);
+    } finally {
+      footer.unmount();
+      configStore.reset();
+      resetWorkflow();
+    }
     const others = '1 other left for their fix briefs or the next review';
     expect(run.stdout.replaceAll('\u00a0', ' ')).toContain(
       `fix check V1: 1 failure gone · ${others}`,

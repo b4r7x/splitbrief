@@ -12,6 +12,7 @@ import {
   reviewActivitySpans,
 } from './phase-verb.js';
 import { formatRecordedSeatIdentity } from './recorded-seat-identity.js';
+import { isStatusFallback } from '../../../stores/workflow/operations/planner-status.js';
 import type { LifecycleState } from '../../../stores/workflow/lifecycle/types.js';
 import type {
   ActiveOperation,
@@ -144,6 +145,17 @@ export function deriveLiveStatus(input: {
                 tone: stageTone,
               },
             ];
+  if (input.phase === 'final-review' && !input.reviewNone) {
+    const runningCall =
+      operation?.status === 'running' &&
+      operation.phase === input.phase &&
+      !isStatusFallback(operation);
+    return {
+      parts,
+      stageStart: runningCall ? Math.max(operation.startedAt, input.resumedAt ?? 0) : 0,
+      waitedMs: 0,
+    };
+  }
   const callStart = input.plannerCall === null ? 0 : (input.plannerCallStartedTs ?? 0);
   if (activeStage.stage === 'build') {
     if (!answeringConsult && input.briefClock !== null) {

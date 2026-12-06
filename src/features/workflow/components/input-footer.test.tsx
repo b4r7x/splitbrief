@@ -368,7 +368,7 @@ describe('InputFooter', () => {
     terminalSizeStore.reset();
   });
 
-  it('derives the elapsed live-status time from the run view phaseFirstSeen, not the events store', () => {
+  it('omits the old review duration while the next review waits for an operation', () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
@@ -384,7 +384,7 @@ describe('InputFooter', () => {
     const ui = renderFeature(<InputFooter />);
     const frame = stripAnsiStyles(ui.lastFrame() ?? '');
 
-    expect(frame).toContain('Review · reviewing changes 0:30');
+    expect(frame.trimEnd()).toMatch(/Review · reviewing changes$/u);
 
     ui.unmount();
     terminalSizeStore.reset();
@@ -545,7 +545,7 @@ describe('InputFooter', () => {
     terminalSizeStore.reset();
   });
 
-  it('starts the stage clock again when a run parked in this process resumes', () => {
+  it('keeps the review gap untimed when a parked run resumes', () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
@@ -565,7 +565,7 @@ describe('InputFooter', () => {
 
     const ui = renderFeature(<InputFooter />);
 
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Review · reviewing changes 0:45');
+    expect(stripAnsiStyles(ui.lastFrame()).trimEnd()).toMatch(/Review · reviewing changes$/u);
 
     ui.unmount();
     terminalSizeStore.reset();
@@ -1579,7 +1579,7 @@ describe('InputFooter', () => {
     ui.unmount();
   });
 
-  it('paints the live review spinner accent, its seat reviewer and its clock dim', () => {
+  it('paints the review gap with the live spinner, reviewer seat and dim activity', () => {
     chalk.level = 3;
     runViewStore.__testReset({
       phase: 'final-review',
@@ -1593,11 +1593,8 @@ describe('InputFooter', () => {
     expect(ui.lastFrame()).toContain(
       paint(defaultTheme.reviewer, 'Review').replace('\u001b[39m', ''),
     );
-    expect(ui.lastFrame()).toContain(paint(defaultTheme.textDim, ' · reviewing changes 0:42'));
-    expect(ui.lastFrame()).toContain(
-      paint(defaultTheme.textDim, ' · reviewing changes 0:42').replace('\u001b[39m', ''),
-    );
-    expect(stripAnsiStyles(ui.lastFrame() ?? '')).toContain('Review · reviewing changes 0:42');
+    expect(ui.lastFrame()).toContain(paint(defaultTheme.textDim, ' · reviewing changes'));
+    expect(stripAnsiStyles(ui.lastFrame()).trimEnd()).toMatch(/Review · reviewing changes$/u);
     ui.unmount();
   });
 

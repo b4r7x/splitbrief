@@ -1568,6 +1568,7 @@ const checkpointPredicates = [
     checkpointId('review-resumed'),
     includesTranscript('Final review stopped', 'Run continued', 'Final review re-run passed'),
   ],
+  [checkpointId('review-after-fix-brief'), includesAll('4/4 briefs passed')],
   [checkpointId('review-stuck-planner'), includesTranscript('review stuck after T904')],
   [
     checkpointId('review-fix-cycles'),
