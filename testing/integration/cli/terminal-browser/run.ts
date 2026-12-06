@@ -79,6 +79,12 @@ function readTerminal(page: Page, expression: string): Promise<unknown> {
   return page.evaluate(`window.__terminalRendered(() => ${expression})`);
 }
 
+async function waitForCopyNoticeToClear(page: Page): Promise<void> {
+  const notice = "window.__terminalText().includes('Copied (native)')";
+  await waitForPage(page, notice, 'native copy notice');
+  await waitForPage(page, `!${notice}`, 'native copy notice to clear');
+}
+
 async function pageState(page: Page): Promise<Record<string, unknown>> {
   return readTerminal(page, 'window.__terminalState()') as Promise<Record<string, unknown>>;
 }
@@ -477,6 +483,11 @@ async function runFixture(
               kind: 'product',
               message: 'Browser Meta+C changed copied selection or reached workflow stop',
             });
+          await waitForPage(
+            page,
+            `window.__terminalHighlighted(${JSON.stringify(selection.prefix)})`,
+            'active selection before Super+C',
+          );
           rmSync(clipboardPath, { force: true });
           await page.evaluate('window.__terminalForwardSuperCopy()');
           await waitFor('forwarded Super+C copy', () => existsSync(clipboardPath), 2_000).catch(
@@ -492,10 +503,16 @@ async function runFixture(
             exact: superCopy === expected && !superStopped,
           });
           if (superCopy !== expected || superStopped)
-            failures.push({
-              kind: 'product',
-              message: 'Forwarded Super+C did not copy the exact selection without stopping',
-            });
+            throw new Error('Forwarded Super+C did not copy the exact selection without stopping');
+          await waitForCopyNoticeToClear(page);
+          rmSync(clipboardPath, { force: true });
+          await dragSelection(page, selection.prefix);
+          await waitFor('fresh drag copy before Ctrl+C', () => existsSync(clipboardPath));
+          await waitForPage(
+            page,
+            `window.__terminalHighlighted(${JSON.stringify(selection.prefix)})`,
+            'active selection before Ctrl+C',
+          );
           rmSync(clipboardPath, { force: true });
           await page.keyboard.press('Control+c');
           await waitFor('Ctrl+C copy', () => existsSync(clipboardPath), 2_000).catch(
@@ -504,13 +521,8 @@ async function runFixture(
           const ctrlCopy = existsSync(clipboardPath) ? readFileSync(clipboardPath, 'utf8') : '';
           const stopped = Number(childState(artifactDir, mode)['stopRequests'] ?? 0) > 0;
           checks.push({ kind: 'selection-ctrl-c', exact: ctrlCopy === expected, stopped });
-          if (stopped)
-            failures.push({
-              kind: 'product',
-              message: 'Ctrl+C with selection reached workflow stop handler',
-            });
-          if (ctrlCopy !== expected)
-            failures.push({ kind: 'product', message: 'Ctrl+C did not copy the active selection' });
+          if (stopped) throw new Error('Ctrl+C with selection reached workflow stop handler');
+          if (ctrlCopy !== expected) throw new Error('Ctrl+C did not copy the active selection');
         }
         if (index === selections.length - 1) {
           writeFileSync(join(artifactDir, 'workflow-copied.txt'), copied.eventText);
@@ -536,6 +548,7 @@ async function runFixture(
             kind: 'product',
             message: `${key} did not clear selection highlighting`,
           });
+        if (index === 0) await waitForCopyNoticeToClear(page);
         if (key === 'x') await page.keyboard.press('Backspace');
       }
     }
@@ -600,7 +613,11 @@ async function runFixture(
         });
     }
     if (mode === 'tracking') {
-      await page.keyboard.press('Escape');
+      const partialHighlight = "window.__terminalHighlighted('ASCII-Alpha')";
+      if (await readTerminal(page, partialHighlight)) {
+        await page.keyboard.press('Escape');
+        await waitForPage(page, `!${partialHighlight}`, 'Escape clearing the live selection');
+      }
       await page.keyboard.press('Control+c');
       await waitFor(
         'normal workflow stop shortcut',
@@ -694,15 +711,14 @@ async function runComposer(
     const clipboardPath = join(artifactDir, 'clipboard.txt');
     rmSync(clipboardPath, { force: true });
     let highlighted = false;
+    const draftHighlight = "window.__terminalHighlighted('composer input')";
     await dragSelection(
       page,
       'composer input',
       'composer input',
       false,
       async () => {
-        highlighted = Boolean(
-          await readTerminal(page, "window.__terminalHighlighted('composer input')"),
-        );
+        highlighted = Boolean(await readTerminal(page, draftHighlight));
         await page.screenshot({
           path: join(artifactDir, 'composer-selection-drag.png'),
           fullPage: true,
@@ -726,7 +742,9 @@ async function runComposer(
         kind: 'product',
         message: 'Production composer draft did not highlight and copy exact substring',
       });
+    await waitForPage(page, draftHighlight, 'released Composer selection');
     await page.keyboard.press('Escape');
+    await waitForPage(page, `!${draftHighlight}`, 'Escape clearing the Composer selection');
     await page.keyboard.press('Enter');
     await waitFor('production Composer submission', () => {
       try {
