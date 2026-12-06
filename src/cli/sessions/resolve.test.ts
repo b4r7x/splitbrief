@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
-import { applyCommand, assertResumableState, readyToApplyMessage } from './resolve.js';
+import { applyCommand, readyToApplyMessage } from './resolve.js';
 
 const workspace = {
   kind: 'worktree',
@@ -36,10 +36,4 @@ describe('the Apply command of a run that is ready to apply', () => {
       );
     },
   );
-
-  it('refuses to resume a run that was accepted as is and names the command that applies it', () => {
-    expect(() => assertResumableState(accepted, 'sess-1')).toThrow(
-      'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --action apply-as-is\nDiscard with: splitbrief continue sess-1 --action discard',
-    );
-  });
 });

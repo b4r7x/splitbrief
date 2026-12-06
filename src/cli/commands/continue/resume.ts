@@ -65,13 +65,19 @@ const defaultResumeTailDeps: ResumeTailDeps = {
   prepareExecution,
 };
 
-export async function openOwnedRun(
+export async function openRunViewer(
   record: RunRecord,
   opts: ContinueOpts,
   renderApp = renderAppOnDemand,
 ): Promise<boolean> {
   const { owner, ref } = record;
-  if (owner === undefined) return false;
+  if (
+    owner === undefined &&
+    record.status.kind !== 'ready-to-apply' &&
+    record.status.kind !== 'closed'
+  ) {
+    return false;
+  }
 
   if (
     opts.action !== undefined ||
@@ -80,6 +86,7 @@ export async function openOwnedRun(
     !process.stdin.isTTY ||
     !isInteractiveTty()
   ) {
+    if (owner === undefined) return false;
     if (owner.kind === 'stale') {
       throw cliError(`session process ${owner.pid} exists but is unresponsive — kill it first`, 1);
     }

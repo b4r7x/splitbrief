@@ -40,14 +40,21 @@ describe('resume migration boundary', () => {
     ).toThrow(/Run session-1 is closed \(ended\); nothing to resume\./);
   });
 
-  it('refuses to resume a run that is ready to apply and names Apply and Discard', () => {
+  it('refuses a plain resume of a ready run and names Apply and Discard', async () => {
     const ready = resumableState({
       phase: 'complete',
       reviewStatus: 'passed',
       workspace: { kind: 'worktree', path: '/tmp/wt', base: { snapshotId: 'b', head: null } },
     });
 
-    expect(() => assertResumableState(ready, 'session-1')).toThrow(
+    await expect(
+      resumeSavedSession({
+        projectDir: '/unused',
+        sessionId: 'session-1',
+        state: ready,
+        opts: { plain: true },
+      }),
+    ).rejects.toThrow(
       'Run session-1 is ready to apply.\nApply with: splitbrief continue session-1 --action apply\nDiscard with: splitbrief continue session-1 --action discard',
     );
   });
@@ -97,4 +104,18 @@ describe('resume migration boundary', () => {
       resumeState: { external: { recovery } },
     });
   });
+});
+
+it('names apply-as-is for a headless resume of an accepted run', async () => {
+  const state = resumableState({
+    phase: 'complete',
+    reviewStatus: 'failed',
+    acceptedAsIs: { at: '2026-09-01T00:00:00.000Z', findings: ['F1'] },
+    workspace: { kind: 'worktree', path: '/tmp/wt', base: { snapshotId: 'b', head: null } },
+  });
+  await expect(
+    resumeSavedSession({ projectDir: '/unused', sessionId: 'sess-1', state, opts: { json: true } }),
+  ).rejects.toThrow(
+    'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --action apply-as-is\nDiscard with: splitbrief continue sess-1 --action discard',
+  );
 });

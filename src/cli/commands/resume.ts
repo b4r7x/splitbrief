@@ -9,7 +9,7 @@ import { resolveRunConfig } from '../build-overrides.js';
 import { emitRecoveryAndFailIfPending, recordWriterFor } from '../headless/outcome.js';
 import { withJsonInvocation } from '../headless/invocation.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
-import { openOwnedRun, resumeSavedSession } from './continue/resume.js';
+import { openRunViewer, resumeSavedSession } from './continue/resume.js';
 import type { WorkflowOpts } from '../../core/types/config-options.js';
 import type { RunRecord } from '../../core/sessions/run/record.js';
 
@@ -51,7 +51,7 @@ async function resumeResolvedRun(
   deps: ResumeDeps,
   invocationSignal: AbortSignal | undefined,
 ): Promise<void> {
-  if (await openOwnedRun(record, opts)) return;
+  if (await openRunViewer(record, opts)) return;
   const { projectDir, sessionId } = record.ref;
   const hydrated = record.hydration;
 

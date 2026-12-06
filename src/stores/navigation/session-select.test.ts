@@ -8,7 +8,7 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { createInitialState } from '../../core/state/machine.js';
-import { openOwnedRun } from '../../cli/commands/continue/resume.js';
+import { openRunViewer } from '../../cli/commands/continue/resume.js';
 import {
   clearActiveReceipt,
   readActive,
@@ -272,7 +272,7 @@ describe('handleSessionSelect', () => {
       const renderApp = vi.fn(async () => {});
       scrollAndExpand();
 
-      expect(await openOwnedRun(record, { projectDir: tmp }, renderApp)).toBe(true);
+      expect(await openRunViewer(record, { projectDir: tmp }, renderApp)).toBe(true);
 
       expect(renderApp).toHaveBeenCalledOnce();
       expect(routerStore.get()).toMatchObject({ run: record, execution: { kind: 'at-rest' } });

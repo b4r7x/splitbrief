@@ -337,7 +337,9 @@ An isolated run that is ready to apply offers **Apply**, **Show diff** and **Dis
 
 ### Run screen at rest
 
-Open a saved run with `/sessions` or `splitbrief resume <id>`. You can read the transcript and see where the run stopped. Press Enter to continue a resumable run, or give it a correction. If the run is ready to apply, use the [result menu](#run-result-menu).
+Open a saved run with `/sessions` to read its transcript. Press Enter to continue a resumable run, or give it a correction.
+
+In an interactive terminal, `splitbrief continue <id>` and `splitbrief resume <id>` open a ready run at its [result menu](#run-result-menu).
 
 A second terminal can watch a run with `splitbrief resume <id>`. The original terminal keeps control while it drives the run. An applied, discarded or ended run opens for inspection.
 
@@ -405,7 +407,7 @@ splitbrief doctor [--json] [--probe-seat <plan|build|review>]
 
 ### `splitbrief resume` / `splitbrief continue`
 
-Continue an open run from its saved step, or watch a run another terminal drives. After the other process exits, you can press Enter to continue the run. See [run status](./MENTAL-MODEL.md#sessions-and-persistence) and [CLI options](./CLI-REFERENCE.md#splitbrief-resume).
+Continue an open run from its saved step, inspect a closed run, or watch a run another terminal drives. A ready run opens at its result menu in an interactive terminal. After the other process exits, you can press Enter to continue the run. See [run status](./MENTAL-MODEL.md#sessions-and-persistence) and [CLI options](./CLI-REFERENCE.md#splitbrief-resume).
 
 ```bash
 splitbrief resume                                  # the default run

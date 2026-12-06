@@ -13,7 +13,7 @@ import { installTerminalOutputErrorGuard } from '../../../lib/terminal/control.j
 import {
   assertResumeTerminal,
   ensureHeadlessHooksTrusted,
-  openOwnedRun,
+  openRunViewer,
   resumeSavedSession,
   withRunStop,
 } from './resume.js';
@@ -157,7 +157,7 @@ async function continueResolvedRun(
   deps: ContinueDeps,
   invocationSignal: AbortSignal | undefined,
 ): Promise<void> {
-  if (await openOwnedRun(record, opts, deps.renderApp)) return;
+  if (await openRunViewer(record, opts, deps.renderApp)) return;
   const { sessionId } = record.ref;
   const continuable = requireContinuableRecord(record, opts);
   const resumed = await runAction(
