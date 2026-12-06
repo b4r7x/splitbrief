@@ -32,15 +32,19 @@ afterEach(() => {
 });
 
 describe('live matrix default pins', () => {
-  it('resolves OpenCode and Antigravity defaults without model discovery', () => {
+  it('resolves the default pins without model discovery', () => {
     vi.stubEnv('PATH', '');
+    vi.stubEnv('SPLITBRIEF_REAL_CLI_COMMAND_CODE_MODEL', undefined);
     vi.stubEnv('SPLITBRIEF_REAL_CLI_OPENCODE_MODEL', undefined);
     vi.stubEnv('SPLITBRIEF_REAL_CLI_ANTIGRAVITY_MODEL', undefined);
+    expect(resolveReleaseMatrixSeat('command-code').model).toBe(
+      'deepseek/deepseek-v4.1-flash-fast',
+    );
     expect(resolveReleaseMatrixSeat('opencode').model).toBe('opencode-go/deepseek-v4.1-flash');
     expect(resolveReleaseMatrixSeat('antigravity').model).toBe('gemini-3.8-flash-low');
   });
 
-  it('keeps env overrides and the cost ceiling for both defaults', () => {
+  it('keeps env overrides and the cost ceiling for model pins', () => {
     vi.stubEnv('SPLITBRIEF_REAL_CLI_OPENCODE_MODEL', 'opencode-go/deepseek-v4-flash');
     vi.stubEnv('SPLITBRIEF_REAL_CLI_ANTIGRAVITY_MODEL', 'gemini-3.8-flash-high');
     expect(resolveReleaseMatrixSeat('opencode').model).toBe('opencode-go/deepseek-v4-flash');

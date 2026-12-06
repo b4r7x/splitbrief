@@ -6,7 +6,7 @@ The release matrix runs tasks through real installed CLIs. The row table lives i
 
 ```bash
 SPLITBRIEF_RELEASE_LIVE=1 \
-SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code,command-code \
+SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code \
 npm run test:e2e:release
 ```
 
@@ -21,7 +21,7 @@ The matrix makes real CLI calls and spends real tokens. The npm script sets `SPL
 | `SPLITBRIEF_LIVE_SKIP` | Comma-separated CLI tool ids whose rows SKIP, ready or not, with reason `listed in SPLITBRIEF_LIVE_SKIP`. Any unlisted not-ready tool FAILS its row. |
 | `SPLITBRIEF_REAL_CLI_<TOOL>_MODEL` | Per-tool model-pin override, e.g. `SPLITBRIEF_REAL_CLI_CODEX_MODEL`. Pins above the cost ceiling (`opus`, `fable`, `sol`) are refused. |
 
-Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash` and `antigravity` → `gemini-3.8-flash-low`. No runtime model discovery is needed.
+Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash`, `command-code` → `deepseek/deepseek-v4.1-flash-fast` and `antigravity` → `gemini-3.8-flash-low`. No runtime model discovery is needed.
 
 ## The manifest
 
@@ -31,7 +31,7 @@ Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash` and `antig
 
 A release is cut only from a run whose manifest is kept as the private release record.
 
-The live gate is the publish smoke plus the matrix rows for `claude-code`, `codex`, `opencode` and `antigravity`. Run the matrix with `SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code,command-code`. A failure or skip in a required row blocks the release. Re-run the gate before any tag. The gate covers the tools that the maintainer holds subscriptions for; a full matrix over every tool is not required.
+The live gate is the publish smoke plus the matrix rows for `claude-code`, `codex`, `opencode`, `antigravity` and `command-code`. Run the matrix with `SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code`. A failure or skip in a required row blocks the release. Re-run the gate before any tag. The gate covers the tools that the maintainer holds subscriptions for; a full matrix over every tool is not required.
 
 The manifest is a private release record, never a public one. Copy `.test-artifacts/live/manifest.json` to `.release-records/<x>/manifest.json`; `.release-records/` is ignored by git. The manifest names each skipped tool with its reason, so the changelog does not. Do not attach the manifest to the GitHub release and do not quote it in the changelog.
 

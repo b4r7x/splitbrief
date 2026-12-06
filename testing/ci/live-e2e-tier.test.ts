@@ -87,7 +87,7 @@ const MATRIX_MODEL_PINS: Readonly<Record<string, string>> = {
   SPLITBRIEF_REAL_CLI_CLAUDE_CODE_MODEL: 'haiku',
   SPLITBRIEF_REAL_CLI_CODEX_MODEL: 'gpt-5.6-luna',
   SPLITBRIEF_REAL_CLI_OPENCODE_MODEL: 'opencode/free-model',
-  SPLITBRIEF_REAL_CLI_COMMAND_CODE_MODEL: 'deepseek/deepseek-v4-flash',
+  SPLITBRIEF_REAL_CLI_COMMAND_CODE_MODEL: 'deepseek/deepseek-v4.1-flash-fast',
   SPLITBRIEF_REAL_CLI_KILO_CODE_MODEL: 'kilo/kilo-auto/free',
   SPLITBRIEF_REAL_CLI_CURSOR_MODEL: 'gpt-5.3-codex-low-fast',
   SPLITBRIEF_REAL_CLI_COPILOT_MODEL: 'claude-haiku-4.5',
@@ -139,7 +139,6 @@ describe('live e2e tier gating', () => {
   it.each([
     { tool: 'claude-code', fallback: 'haiku' },
     { tool: 'codex', fallback: 'gpt-5.6-luna' },
-    { tool: 'command-code', fallback: 'deepseek/deepseek-v4-flash' },
     { tool: 'opencode', fallback: 'openrouter/qwen3:free' },
   ])('accepts the cheap pins the tier ships with: $tool', ({ tool, fallback }) => {
     expect(liveModelPin({ tool, fallback })).toBe(fallback);
@@ -250,20 +249,21 @@ describe('live e2e tier documentation', () => {
 
   it('defines the release gate and keeps the matrix manifest out of the public release', () => {
     const releasing = readFileSync(join(REPO_ROOT, 'docs/RELEASING.md'), 'utf-8');
-    const skip = 'SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code,command-code';
+    const skip = 'SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code';
     for (const doc of [releasing, tierDoc]) {
-      expect(doc).toContain(skip);
+      expect(new Set(doc.match(/SPLITBRIEF_LIVE_SKIP=[a-z,-]+/g))).toEqual(new Set([skip]));
       expect(doc).toContain('.release-records/<x>/manifest.json');
       expect(doc).not.toContain('not verified live');
       expect(doc).toContain('opencode-go/deepseek-v4.1-flash');
       expect(doc).toContain('gemini-3.8-flash-low');
+      expect(doc).toContain('deepseek/deepseek-v4.1-flash-fast');
     }
     const rule = releasing.slice(
       releasing.indexOf('## The release rule'),
       releasing.indexOf('## Pre-publish smoke'),
     );
-    for (const tool of ['claude-code', 'codex', 'opencode', 'antigravity'])
-      expect(rule).toContain(tool);
+    for (const tool of ['claude-code', 'codex', 'opencode', 'antigravity', 'command-code'])
+      expect(rule).toContain(`\`${tool}\``);
     expect(rule).toContain('publish smoke');
     expect(rule).toContain('reason');
     const releaseCreate = releasing.split('\n').find((line) => line.includes('gh release create'));

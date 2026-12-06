@@ -21,7 +21,7 @@ const PIN_FALLBACKS: Readonly<Record<string, string>> = {
   'claude-code': 'haiku',
   codex: 'gpt-5.6-luna',
   opencode: 'opencode-go/deepseek-v4.1-flash',
-  'command-code': 'deepseek/deepseek-v4-flash',
+  'command-code': 'deepseek/deepseek-v4.1-flash-fast',
   'kilo-code': 'kilo/kilo-auto/free',
   cursor: 'gpt-5.3-codex-low-fast',
   copilot: 'claude-haiku-4.5',
