@@ -66,6 +66,7 @@ lines.on('line', line => {
     emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'build-tool', name: 'Bash', input: { command: 'build fixture' } }] } });
     fs.writeFileSync(paths.started, '');
     hold(() => {
+      fs.unlinkSync(paths.release);
       writeFiles(); finished();
       emit({ type: 'result', result: 'Greeting complete', usage: { input_tokens: 10, output_tokens: 5 } });
       lines.close(); process.stdin.destroy();

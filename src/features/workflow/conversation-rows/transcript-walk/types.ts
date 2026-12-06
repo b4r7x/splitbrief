@@ -59,6 +59,7 @@ export type TranscriptWalkStep =
           globalIndex: number;
           causeInRecovery?: boolean;
           historicalTaskHeader?: true;
+          precedingBuildSwitch?: EngineEventOf<'seat_switched'>;
           modelReport?: RunnerModelReport;
         }
     ) & { settledSection?: SettledTranscriptSection });
@@ -74,6 +75,7 @@ export interface TranscriptWalk {
   lastRowEvent: EngineEvent | null;
   /** The header on screen: a restart on the same worker does not repeat it. */
   openHeader: EngineEventOf<'task_started'> | null;
+  pendingBuildSwitch: EngineEventOf<'seat_switched'> | undefined;
   restatedPrompt: EngineEventOf<'recovery_prompted'> | null;
   settledContext: { settledSection?: SettledTranscriptSection };
 }

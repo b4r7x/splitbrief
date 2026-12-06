@@ -64,6 +64,10 @@ export function* walkEvent(
   event: EngineEvent,
   globalIndex: number,
 ): Generator<TranscriptWalkStep> {
+  const precedingBuildSwitch = event.type === 'task_started' ? walk.pendingBuildSwitch : undefined;
+  if (event.type === 'task_started') walk.pendingBuildSwitch = undefined;
+  if (event.type === 'seat_switched' && event.seat === 'build') walk.pendingBuildSwitch = event;
+
   const folded = reads.recoveries.get(event);
   if (folded !== undefined) {
     yield* flush(walk, reads);
@@ -78,6 +82,14 @@ export function* walkEvent(
     walk.lastRowEvent.cause !== 'seat-change'
   )
     return;
+  if (
+    event.type === 'task_started' &&
+    event.taskId === scope.started?.taskId &&
+    (walk.openHeader === null || event === scope.started)
+  ) {
+    walk.openHeader = event;
+    return;
+  }
   if (showsNoRow(reads, scope, event)) return;
   if (isTranscriptRowlessEvent(event)) {
     yield { kind: 'event', event, globalIndex, ...walk.settledContext };
@@ -109,6 +121,7 @@ export function* walkEvent(
     globalIndex,
     ...walk.settledContext,
     ...(modelReport !== undefined && { modelReport }),
+    ...(precedingBuildSwitch !== undefined && { precedingBuildSwitch }),
     ...(reads.switches.has(event) && { causeInRecovery: true }),
     ...(event.type === 'task_started' &&
       scope.latestHeaders.get(event.taskId) !== event && { historicalTaskHeader: true }),
@@ -117,7 +130,7 @@ export function* walkEvent(
 
 function showsNoRow(
   reads: TranscriptWalkReads,
-  { section, started }: WalkSection,
+  { section }: WalkSection,
   event: EngineEvent,
 ): boolean {
   if (reads.hidden.has(event)) return true;
@@ -140,8 +153,7 @@ function showsNoRow(
     return true;
   return (
     isSettledSection(section) &&
-    (event === started ||
-      event.type === 'implementer_generate_running' ||
+    (event.type === 'implementer_generate_running' ||
       (section.type === 'completed-task' &&
         event.type === 'task_skipped' &&
         event.taskId === section.summary.id))

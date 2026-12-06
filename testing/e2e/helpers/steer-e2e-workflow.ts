@@ -82,8 +82,8 @@ type SteeringObservation = Readonly<{
 export async function runSteeringCli(
   implementer: CliImplementerConfig & { tool: SteeringTool },
   observe: (observation: SteeringObservation) => Promise<void>,
+  target = createStopContinueFixture(() => '', { isolation: 'none' }),
 ) {
-  const target = createStopContinueFixture(() => '', { isolation: 'none' });
   const home = createTrustHome('steer-e2e-home');
   let restorePath: (() => void) | undefined;
   try {

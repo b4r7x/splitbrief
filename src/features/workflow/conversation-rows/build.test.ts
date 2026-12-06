@@ -251,6 +251,26 @@ describe.each(['live append', 'bulk replay'] as const)('model evidence through %
     },
   );
 
+  it('settles on the last effort and the reported model of the final attempt', () => {
+    const first = startOf('implementer');
+    const changed = { ...brief, axes: ['high'], ts: 5 };
+    const retry = startOf('implementer', 'retry');
+    const rows = rowsOf([
+      { ...brief, axes: ['low'] },
+      first,
+      reportOf(first),
+      changed,
+      { ...changed, ts: 6 },
+      retry,
+      reportOf(retry, 'claude-fable-5-1', 7),
+      makeTaskComplete({ ts: 8 }),
+    ]);
+    const heading = rows.findIndex((row) => row.kind === 'summary');
+    expect(rows.slice(heading + 1, heading + 2).map(rowText)).toEqual([
+      'Claude Code CLI · Fable 5.1 · high',
+    ]);
+  });
+
   it.each(['with', 'without'] as const)(
     'keeps earlier activity and scopes the brief to a retry %s its own report',
     (mode) => {
@@ -1091,7 +1111,7 @@ describe('buildConversationRows', () => {
     expect(painted.activeRowKey).toBe(painted.batches[2]?.key);
   });
 
-  it('retains the target label once above the crew after a started brief is skipped', () => {
+  it('shows the last target and crew once when a restarted brief is skipped', () => {
     const started = makeTaskStart({
       title: 'Receive stock',
       file: 'src/orders.js',
@@ -1100,7 +1120,17 @@ describe('buildConversationRows', () => {
       model: 'opus',
       axes: ['max'],
     });
-    const sections = groupEventsIntoSections([started, makeTaskSkipped({ title: started.title })]);
+    const first = makeTaskStart({
+      file: started.file,
+      title: started.title,
+      action: 'create',
+      tool: 'codex',
+    });
+    const sections = groupEventsIntoSections([
+      first,
+      started,
+      makeTaskSkipped({ title: started.title }),
+    ]);
     expect(sections[0]).toMatchObject({ summary: { file: started.file } });
     const { rows } = buildConversationRows({
       sections,
@@ -1122,6 +1152,7 @@ describe('buildConversationRows', () => {
     expect(lines[0]).toContain('src/orders.js (modify) · +1 file');
     expect(lines.filter((line) => line.includes('src/orders.js'))).toHaveLength(1);
     expect(lines[1]).toBe('   Claude Code CLI · Opus 5.5 · max');
+    expect(lines.slice(2).join('\n')).not.toMatch(/Claude Code CLI|OpenAI Codex CLI/);
     expect(rows.filter((row) => row.kind === 'task-header')).toHaveLength(0);
     ui.unmount();
   });

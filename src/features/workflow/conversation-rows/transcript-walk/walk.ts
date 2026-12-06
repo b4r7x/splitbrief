@@ -30,7 +30,7 @@ import type {
 export function settledTaskStartedEvent(
   section: SettledTranscriptSection,
 ): EngineEventOf<'task_started'> | undefined {
-  return section.items.find(
+  return section.items.findLast(
     (event): event is EngineEventOf<'task_started'> =>
       event.type === 'task_started' &&
       section.type === 'completed-task' &&
@@ -73,6 +73,7 @@ export function* walkTranscript(
     checkRun: [],
     lastRowEvent: null,
     openHeader: null,
+    pendingBuildSwitch: undefined,
     restatedPrompt: null,
     settledContext: {},
   };
@@ -175,7 +176,9 @@ function walkSection(section: Section<EngineEvent>): WalkSection {
       : section.type === 'settled-stage' && section.summary.stage === 'review'
         ? section.summary
         : undefined;
-  const started = isSettledSection(section) ? settledTaskStartedEvent(section) : undefined;
+  const lastStart = isSettledSection(section) ? settledTaskStartedEvent(section) : undefined;
+  // A repeated start keeps its model report on the header that opened the same seat.
+  const started = lastStart === undefined ? undefined : latestHeaders.get(lastStart.taskId);
   return { section, review, started, latestHeaders };
 }
 
@@ -189,7 +192,7 @@ function* enterSection(
     walk.lastRowEvent = null;
   }
   walk.settledContext = isSettledSection(section) ? { settledSection: section } : {};
-  if (isSettledSection(section)) walk.openHeader = started ?? null;
+  if (isSettledSection(section)) walk.openHeader = null;
   if (review !== undefined) {
     yield {
       kind: 'review-heading',

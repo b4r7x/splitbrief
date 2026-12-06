@@ -864,7 +864,12 @@ describe('walkTranscript', () => {
             step.settledSection === heading.section,
         ),
     ).toBe(true);
-    expect(steps.at(-1)).toEqual({ kind: 'event', event: events[10], globalIndex: 10 });
+    expect(steps.at(-1)).toEqual({
+      kind: 'event',
+      event: events[10],
+      globalIndex: 10,
+      precedingBuildSwitch: switched,
+    });
     expect(
       steps.some(
         (step) => step.kind === 'event' && step.event.type === 'implementer_generate_running',

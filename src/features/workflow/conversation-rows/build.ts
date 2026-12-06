@@ -5,7 +5,7 @@ import type { CrewSeatId } from '../../../core/crew/identity.js';
 import { eventPhase } from '../../../core/phases/of-event.js';
 import { phaseStage, type RailStage } from '../../../core/phases/rail.js';
 import type { Section } from '../../../core/sections/types.js';
-import type { EngineEvent } from '../../../engine/events/types.js';
+import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import type {
   ConversationRowInputs,
   ConversationRowsProjection,
@@ -116,7 +116,6 @@ function buildConversationRowsProjectionWithContext(
 
   const switchedActivity = new Map<CrewSeatId, string>();
   const liveBatches = new Set<string>();
-  let switchedBuild: string | undefined;
   const flushActivityBatch = ({
     batch,
     modelReport,
@@ -225,16 +224,8 @@ function buildConversationRowsProjectionWithContext(
       applying = event.type === 'apply_started';
     }
     if (event.type === 'seat_switched') {
-      const { to } = formatRecordedSeatChangeIdentities(
-        event.from,
-        event.to,
-        CREW_SEAT_ROLES[event.seat],
-      );
-      switchedActivity.set(event.seat, to);
-      if (event.seat === 'build') switchedBuild = to;
+      switchedActivity.set(event.seat, switchDestination(event));
     }
-    const precedingCrew = event.type === 'task_started' ? switchedBuild : undefined;
-    if (event.type === 'task_started') switchedBuild = undefined;
 
     if (event.type === 'user_message' && dedupTitle === undefined) {
       dedupTitle = event.text;
@@ -263,7 +254,7 @@ function buildConversationRowsProjectionWithContext(
         dedupTitle,
         settledSection: step.settledSection,
         causeInRecovery: step.causeInRecovery,
-        precedingCrew,
+        precedingCrew: step.precedingBuildSwitch && switchDestination(step.precedingBuildSwitch),
         modelReport: step.modelReport,
       });
       if (step.settledSection !== undefined && block !== null) block = withoutActiveRow(block);
@@ -291,6 +282,10 @@ function buildConversationRowsProjectionWithContext(
 
   pruneActivityBatchBlocks(liveBatches);
   return { blocks, renderableCount, totalRows, activeTaskHeaderKey, latestDiffKey, stageAnchors };
+}
+
+function switchDestination(event: EngineEventOf<'seat_switched'>): string {
+  return formatRecordedSeatChangeIdentities(event.from, event.to, CREW_SEAT_ROLES[event.seat]).to;
 }
 
 function settledStage(section: SettledTranscriptSection): RailStage {
