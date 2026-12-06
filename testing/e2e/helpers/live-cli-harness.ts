@@ -67,7 +67,7 @@ export async function runFixtureRow(row: FixtureRow): Promise<FixtureRunResult> 
 }
 
 /**
- * Commits `files` with a `.gitignore` for node_modules, writes the crew's `npm test` config, and
+ * Commits `files` with a `.gitignore` for dependencies and build output, writes the crew's `npm test` config, and
  * makes the CLI's state home under `tmpDir`.
  */
 export function seedLiveProject(opts: {
@@ -78,9 +78,9 @@ export function seedLiveProject(opts: {
   workflow?: Partial<Config['workflow']> | undefined;
 }): { stateHome: string; config: Config } {
   const { crew } = opts;
-  // No trailing slash: `copyScenarioFixture` links node_modules, and git reads a
+  // No trailing slash on node_modules: `copyScenarioFixture` links it, and git reads a
   // symlink as a file, which a directory-only pattern never matches.
-  createTestGitRepo(opts.projectDir, { '.gitignore': 'node_modules\n', ...opts.files });
+  createTestGitRepo(opts.projectDir, { '.gitignore': 'node_modules\ndist/\n', ...opts.files });
   const config = makeConfig({
     planner: { kind: 'cli', tool: catalogTool(crew.plan.tool), model: crew.plan.model },
     implementer: { kind: 'cli', tool: catalogTool(crew.build.tool), model: crew.build.model },
