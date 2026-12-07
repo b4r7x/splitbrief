@@ -175,9 +175,11 @@ Native CLI seats use the tool's own output format. Remove `output_format` or `ou
 |---|---|---|
 | `opencode` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `.jsonc` (`~/.config/opencode/…`), else `$XDG_STATE_HOME/opencode/model.json` (`~/.local/state/opencode/model.json`) | the config file's `model`, else `recent[0]` as `<providerID>/<modelID>` |
 | `kilo-code` | the same layout under the name `kilo` | the same |
-| `codex` | `~/.codex/config.toml` | the top-level `model = "…"`, before any `[section]` |
+| `codex` | `~/.codex/config.toml`, or `config.toml` in `CODEX_HOME` when you set it | the top-level `model = "…"`, before any `[section]` |
 | `claude-code` | `~/.claude/settings.json` | the `model` string |
 | `antigravity` | `~/.gemini/antigravity-cli/settings.json` | the `model` display name, matched to its catalog id |
+
+A Codex seat does not load `config.toml`. With `model: auto`, Codex runs on its own default model, not on the `model` that readiness shows from that file. To run a Codex seat on that model, set it as the seat's `model`.
 
 Planner mode does not grant artifact authority, and no CLI flag proves read-only behavior. SPLITBRIEF rejects extra arguments that override the tool’s permissions, workspace or output format.
 

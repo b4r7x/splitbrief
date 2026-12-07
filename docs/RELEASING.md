@@ -64,7 +64,7 @@ Any failed check or non-zero exit fails the gate. On success the script prints t
 
 SPLITBRIEF supports Node 22 or newer on macOS and Linux. The CLI refuses older versions at startup. The maintainer runs the packed-install gate on macOS with Node 22. `release.yml` runs it on Linux with Node 24.
 
-The `files` allowlist in `package.json` includes `dist/`, 19 explicitly named user docs, `README.md`, `CHANGELOG.md`, and `LICENSE`. It excludes developer docs and `docs/design/`. `docs/CONFIGURATION.md` stays because CLI errors name it.
+The `files` allowlist in `package.json` includes `dist/`, 12 explicitly named user docs, `README.md`, `CHANGELOG.md`, and `LICENSE`. It excludes developer docs and `docs/design/`. `docs/CONFIGURATION.md` stays because CLI errors name it.
 
 The README entry uses `./README.md` to avoid packing the developer index at `docs/README.md`. npm adds `package.json`. Run `npm pack --dry-run` to see the list.
 
@@ -75,8 +75,8 @@ Do these steps on an up-to-date `main` with a clean working tree. `<x>` is the n
 1. Run `npm run release-check`.
 2. Run the pre-publish smoke and the release matrix (above). The release rule applies to the manifest.
 3. Run `npm version <x> --no-git-tag-version`. It writes `<x>` to `package.json` and `package-lock.json` and makes no commit and no tag.
-4. In `CHANGELOG.md`, write the `## [<x>] - <YYYY-MM-DD>` section at the top. When a `## [<x>]` heading with no date is there, add the date to it.
-5. Keep the section to a few entries that a user can see. Leave out tests, refactors and small changes. The changelog has no `[Unreleased]` section.
+4. In `CHANGELOG.md`, move the entries under `## [Unreleased]` into the `## [<x>] - <YYYY-MM-DD>` section, directly below `## [Unreleased]`. Keep the groups: Added, Changed, Fixed and Removed. When a `## [<x>]` heading with no date is there, move the entries into that section and add the date to its heading. Leave the empty `## [Unreleased]` heading at the top for the next changes.
+5. Keep the section to a few entries that a user can see. Leave out tests, refactors and small changes.
 6. Copy `.test-artifacts/live/manifest.json` to `.release-records/<x>/manifest.json`. Do not add the manifest, its skipped rows or any test result to the `[<x>]` entry. Run `npm run check:invariants`; gate 59 fails on internal text in the changelog and the user guides.
 7. Run `npm run release:smoke` on macOS with Node 22. Check that it prints `ok` with the Node version and platform. In step 9, `release.yml` runs the same gate on Linux.
 8. Commit the version and changelog change, then push `main`.
@@ -91,7 +91,7 @@ A failed workflow run publishes nothing when it fails before the publish step. F
 
 ### First publish (bootstrap)
 
-The first published version is `0.2.0`. Version `0.1.0` was never published, and the changelog has no entry for it. `package.json` already has version `0.1.0`, so `npm version 0.1.0` fails with "Version not changed". Bump the version only at procedure step 3. The changelog already has the `## [0.2.0]` heading; add its date at procedure step 4.
+The first published version is `0.2.0`. Version `0.1.0` was never published, and the changelog has no entry for it. `package.json` already has version `0.1.0`, so `npm version 0.1.0` fails with "Version not changed". Bump the version only at procedure step 3. The changelog already has the `## [0.2.0]` heading; at procedure step 4, move the `[Unreleased]` entries into it and add its date.
 
 The name `splitbrief` has no package on the npm registry yet (`npm view splitbrief` returned 404 on 2026-10-11). npm configures a trusted publisher in the settings of an existing package, so the first publish uses a token.
 

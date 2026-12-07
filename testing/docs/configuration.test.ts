@@ -309,6 +309,16 @@ describe('configuration documentation', () => {
     );
   });
 
+  it('states that a Codex seat with model auto does not run on the config.toml model', () => {
+    expect(configurationDoc).toContain('A Codex seat does not load `config.toml`.');
+    expect(configurationDoc).toContain(
+      'With `model: auto`, Codex runs on its own default model, not on the `model` that readiness shows from that file.',
+    );
+    expect(configurationDoc).toContain(
+      '`~/.codex/config.toml`, or `config.toml` in `CODEX_HOME` when you set it',
+    );
+  });
+
   it('scopes implementer model requiredness to the runner kinds that have it', () => {
     expect(modelRequirednessOverclaims(configurationDoc)).toEqual([]);
     expect(modelRequirednessOverclaims(REGRESSED_MODEL_ROW)).toEqual([
