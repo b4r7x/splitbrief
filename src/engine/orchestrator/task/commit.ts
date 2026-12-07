@@ -1,6 +1,7 @@
 import type { Task } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
+import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { BriefExecution } from '../../../core/schemas/brief-execution.js';
 import type { ValidationAcceptance } from '../validation/types.js';
@@ -13,7 +14,7 @@ import { attributedCheckoutFiles, persistTaskEvidence } from '../evidence/persis
 import { keptCheckoutPathsMessage } from '../isolation/checkout-entries.js';
 import { publishWarning } from '../publish/notice.js';
 import { publishTaskComplete } from '../publish/task.js';
-import { transitionAndSave } from '../state-ops/transition.js';
+import { type StateStep, transitionsAndSave } from '../state-ops/transition.js';
 import { isInDeclaredSet, taskDeclaredPatterns } from '../../../core/scope/declared-set.js';
 import { isTaskCompleted } from '../../../core/schemas/task.js';
 import { readBriefWorkedMs } from './worked-time.js';
@@ -119,9 +120,11 @@ export async function validateCommitAndAdvance(opts: ValidateCommitOptions): Pro
   if (unresolved.length > 0) {
     publishWarning({ bus, phase: state.phase, message: keptCheckoutPathsMessage(unresolved) });
   }
-  const nextState = transitionAndSave({ projectDir, sessionId }, state, {
-    type: transitionType,
-  });
+  const steps: StateStep[] = [{ type: transitionType }];
+  if (resolveReviewCadence(opts.config) === 'task') {
+    steps.push({ type: 'START_SCHEDULED_REVIEW', afterTaskId: task.id });
+  }
+  const nextState = transitionsAndSave({ projectDir, sessionId }, state, steps, {});
   publishTaskComplete(
     { bus: bus, phase: nextState.phase },
     {

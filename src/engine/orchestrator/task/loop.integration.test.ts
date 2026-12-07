@@ -1,9 +1,12 @@
 import * as commandRunner from '../../../lib/process/spawn/run-command.js';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
+import { makeCommandHookEntry } from '#testing/helpers/factories/hook-entry.js';
+import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { markHooksConfigTrusted } from '../../../core/hooks/trust.js';
 import { makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import {
   makeBusRecorder,
@@ -31,6 +34,28 @@ afterEach(() => {
 });
 
 describe('runTaskLoop', () => {
+  it('a hook-skipped brief retains its task review at a seat change', async () => {
+    const ref = setupGitSessionProject({ prefix: 'hook-skip-review', sessionId: 'skip' });
+    dirs.push(ref.projectDir);
+    onTestFinished(useTrustHome('hook-skip-review').restore);
+    const hooks = { pre_task: [makeCommandHookEntry({ command: 'false', on_failure: 'block' })] };
+    markHooksConfigTrusted(ref.projectDir, hooks, 'loaded');
+    const task = makeTask({ id: 'T001' });
+    const result = await runTaskLoop({
+      wctx: makeWctx({
+        ...ref,
+        config: makeNoValidationConfig({ workflow: { review: 'task' }, hooks }),
+        sinks: { ...TEST_SINKS, seatChangeWaits: () => true },
+      }),
+      initialState: makeImplState([task]),
+      setTrackedState: vi.fn(),
+      setCurrentTask: vi.fn(),
+    });
+
+    expect(result.state.tasks[0]?.status).toBe('skipped');
+    expect(loadState(ref)?.pendingScheduledReview).toEqual({ afterTaskId: task.id });
+  });
+
   it('boundary pause stops before next brief', async () => {
     const { projectDir, sessionId } = setupGitSessionProject({
       prefix: 'task-loop-pause-test',

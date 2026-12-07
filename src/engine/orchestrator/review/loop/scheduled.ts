@@ -67,10 +67,10 @@ export async function runScheduledReview(args: {
     return { state, status: 'continue' };
   }
   const anchor = args.afterTaskId ?? state.pendingScheduledReview?.afterTaskId;
-  if (anchor !== undefined) {
+  if (args.afterTaskId !== undefined) {
     state = transitionAndSave(ref, state, {
       type: 'START_SCHEDULED_REVIEW',
-      afterTaskId: anchor,
+      afterTaskId: args.afterTaskId,
     });
     setTrackedState(state);
   }

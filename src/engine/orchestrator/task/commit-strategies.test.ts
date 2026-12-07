@@ -9,6 +9,7 @@ import {
   registerCommitTestDir,
 } from '#testing/helpers/orchestrator-commit.js';
 import { createTempDir } from '#testing/helpers/temp-dir.js';
+import { loadState } from '../../../core/state/persistence.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 import { validateCommitAndAdvance } from './commit.js';
 import type { ValidationAcceptance } from '../validation/types.js';
@@ -30,18 +31,6 @@ vi.mock('simple-git', () => ({
     ),
 }));
 
-const transitions = vi.hoisted(() => ({ count: 0 }));
-vi.mock('../state-ops/transition.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../state-ops/transition.js')>();
-  return {
-    ...actual,
-    transitionAndSave: (...args: Parameters<typeof actual.transitionAndSave>) => {
-      transitions.count += 1;
-      return actual.transitionAndSave(...args);
-    },
-  };
-});
-
 const acceptedAcceptance: ValidationAcceptance = {
   accepted: true,
 };
@@ -51,7 +40,6 @@ const strategies = [undefined, 'none', 'per-task', 'checkpoint'] as const;
 afterEach(() => {
   cleanupCommitTestProjects();
   git.calls.length = 0;
-  transitions.count = 0;
 });
 
 describe('validateCommitAndAdvance — legacy commit strategies', () => {
@@ -85,7 +73,7 @@ describe('validateCommitAndAdvance — legacy commit strategies', () => {
 
         expect(result.completed).toBe(true);
         expect(result.state.currentTaskIndex).toBe(1);
-        expect(transitions.count).toBe(1);
+        expect(loadState({ projectDir, sessionId })?.stateRevision).toBe(1);
         expect(events.filter((e) => e.type === 'task_completed')).toHaveLength(1);
         expect(events.find((e) => e.type === 'warning')).toBeUndefined();
         expect(git.calls).toEqual([]);
@@ -116,7 +104,7 @@ describe('validateCommitAndAdvance — legacy commit strategies', () => {
     });
 
     expect(result.completed).toBe(false);
-    expect(transitions.count).toBe(0);
+    expect(loadState({ projectDir, sessionId })).toBeNull();
     expect(git.calls).toEqual([]);
   });
 });

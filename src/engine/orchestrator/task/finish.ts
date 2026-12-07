@@ -91,17 +91,17 @@ export async function finishTask(input: {
     return { state, baseline, exit: { status: 'stopped' } };
   }
 
-  // The configured cadence: with workflow.review 'task' every brief that passed its
-  // validation is reviewed before the loop moves on; a failing review's fix tasks are
-  // appended and the re-read bound runs them.
+  // A hook can skip a brief inside this loop. It has no validation pass to schedule its review.
+  const reviewSkippedBrief =
+    completedTask?.status === 'skipped' && resolveReviewCadence(wctx.config) === 'task';
   let status: 'continue' | 'stopped' = 'continue';
-  if (resolveReviewCadence(wctx.config) === 'task') {
+  if (state.pendingScheduledReview !== undefined || reviewSkippedBrief) {
     const scheduled = await runScheduledReview({
       wctx,
       state,
       setTrackedState,
       callbacks: wctx.callbacks,
-      ...(completedTask !== undefined && { afterTaskId: completedTask.id }),
+      ...(reviewSkippedBrief && { afterTaskId: completedTask.id }),
     });
     state = scheduled.state;
     status = scheduled.status;

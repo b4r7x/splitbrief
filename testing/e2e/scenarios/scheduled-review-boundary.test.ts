@@ -27,6 +27,7 @@ import { feedbackStore } from '../../../src/stores/ui/feedback.js';
 import { stopStore } from '../../../src/stores/workflow/stop.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 import {
+  cli,
   createStopContinueFixture,
   readState,
   type StopContinueFixture,
@@ -106,7 +107,7 @@ async function runReviewReplay({
 }: {
   lastBrief?: boolean;
   cadence?: 'task' | 'end';
-  onFirstBrief: (projectDir: string, config: Config, replacement: Config['planner']) => void;
+  onFirstBrief?: (projectDir: string, config: Config, replacement: Config['planner']) => void;
   stopWhen: (event: EngineEvent) => boolean;
   onPark?: (projectDir: string, config: Config, state: ReturnType<typeof readState>) => void;
 }) {
@@ -252,7 +253,7 @@ console.log(JSON.stringify({
             options.tuiSink?.(event);
             live.push(event);
             if (event.type === 'task_started' && event.taskId === 'T001') {
-              onFirstBrief(projectDir, config, replacement);
+              onFirstBrief?.(projectDir, config, replacement);
             }
             if (stopWhen(event)) controller.abort();
           },
@@ -283,6 +284,27 @@ function reopenedByline(status: ReturnType<typeof readRunRecord>['status']) {
     continuable: true,
   });
 }
+
+it('Stop now as T001 passes leaves its review for headless Continue before T002', async () => {
+  const { target, ref, callsPath, live } = await runReviewReplay({
+    stopWhen: (event) => event.type === 'task_completed' && event.taskId === 'T001',
+  });
+  expect(readFileSync(callsPath, 'utf8')).toBe('build T001\n');
+  expect.soft(live.find((event) => event.type === 'turn_interrupted')).toMatchObject({
+    step: review,
+  });
+
+  const continued = await cli(target, ['continue', ref.sessionId]);
+  expect(continued.exitCode, continued.stderr).toBe(0);
+  expect(continued.stdout).toContain('task review T001: passed');
+  expect(readFileSync(callsPath, 'utf8').trim().split('\n')).toEqual([
+    'build T001',
+    'review T001',
+    'build T002',
+    'review T001,T002',
+    'review T001,T002',
+  ]);
+});
 
 it('the live stop row and reopened byline say Stopped before the review', async () => {
   const { ref, live } = await parkOnSavedSeat();
