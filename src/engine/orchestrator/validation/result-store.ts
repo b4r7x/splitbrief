@@ -87,7 +87,7 @@ async function treeStateId(
   try {
     return await currentCandidateId(
       workspaceDir,
-      deserializeChangedFilesBaseline(baseline),
+      deserializeChangedFilesBaseline(baseline, store.ref),
       workspaceSnapshotIgnoreDir(store.ref.projectDir, store.state.workspace),
     );
   } catch (err) {

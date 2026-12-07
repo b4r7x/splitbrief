@@ -21,6 +21,7 @@ import type { Phase } from '../../core/schemas/enums.js';
 import { acquireSnapshotLock } from './lock.js';
 import { type CollectTrackedFilesOptions, hashFile, walkProjectEntries } from './files.js';
 import { encodeSnapshotPath, generateSnapshotId } from './path-codec.js';
+import { withoutGeneratedToolState } from '../runners/internal-state.js';
 import { hasBaseline, readManifest, writeManifest } from './manifest.js';
 import { sha256Hex } from '../../utils/sha256.js';
 import { nowIso } from '../../utils/format/time.js';
@@ -192,6 +193,7 @@ export async function createSnapshot(opts: CreateSnapshotOptions): Promise<Creat
       };
     } else {
       const baselineManifest = await readManifest(projectDir, sessionId, SNAPSHOT_BASELINE_ID);
+      const projectFiles = await withoutGeneratedToolState(sourceDir, trackedPaths, opts);
       const baselineHashes = new Map(Object.entries(baselineManifest.fileHashes));
       const baselineModes = new Map(
         baselineManifest.fileEntries.map((entry) => [entry.path, entry.mode]),
@@ -206,7 +208,7 @@ export async function createSnapshot(opts: CreateSnapshotOptions): Promise<Creat
       const fileHashes: Record<string, string> = {};
       const fileEntries: SnapshotFileEntry[] = [];
 
-      for (const path of trackedPaths) {
+      for (const path of projectFiles) {
         const captured = await captureFile({
           projectDir: sourceDir,
           storageDir: projectDir,
@@ -228,7 +230,7 @@ export async function createSnapshot(opts: CreateSnapshotOptions): Promise<Creat
         fileHashes,
         fileEntries,
         symlinks,
-        trackedFileCount: trackedPaths.length,
+        trackedFileCount: projectFiles.length,
         name,
         taskIndex,
       });

@@ -1,3 +1,8 @@
+import {
+  captureToolFileStart,
+  withoutGeneratedToolState,
+  type ToolFileStart,
+} from '../../runners/internal-state.js';
 import { lstat, mkdir, readlink, realpath } from 'node:fs/promises';
 import { existsSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -56,7 +61,7 @@ export function entryStoreDir(ref: SessionRef): string {
 
 export async function captureEntrySnapshot(
   dir: string,
-  opts: { ignoreProjectDir: string; store: string; unfilteredEntries?: true },
+  opts: { session?: SessionRef; ignoreProjectDir: string; store: string; unfilteredEntries?: true },
 ): Promise<ChangedFilesSnapshot> {
   if (opts.unfilteredEntries) {
     return withStagedDirectoryAccess(dir, 0o500, async (prepareDirectory) => {
@@ -70,8 +75,13 @@ export async function captureEntrySnapshot(
 async function captureEntries(
   dir: string,
   opts: Parameters<typeof captureEntrySnapshot>[1],
-  entries: string[],
+  paths: string[],
 ): Promise<ChangedFilesSnapshot> {
+  const entries = await withoutGeneratedToolState(
+    dir,
+    paths,
+    opts.session ?? captureToolFileStart(dir),
+  );
   await mkdir(opts.store, { recursive: true, mode: 0o700 });
   const baselineFileHashes: Record<string, string | null> = {};
   const baselineFileModes: Record<string, number> = {};
@@ -156,8 +166,9 @@ export async function captureWorkspaceSnapshot(
       ? checkoutWriterRevision(ref.projectDir)
       : undefined;
   const snapshot = (await gitDescribes(dir))
-    ? await getChangedFilesSnapshot(dir, onEmbeddedRepo, { store })
+    ? await getChangedFilesSnapshot(dir, onEmbeddedRepo, { store, session: ref })
     : await captureEntrySnapshot(dir, {
+        session: ref,
         ignoreProjectDir: ref.projectDir,
         store,
         ...(checkoutRevision === undefined && { unfilteredEntries: true }),
@@ -200,8 +211,9 @@ export async function saveReplacedEntries(
 export async function restorableFiles(
   dir: string,
   snapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
 ): Promise<string[]> {
-  const restorable = await restorableFilesSince(dir, [snapshot]);
+  const restorable = await restorableFilesSince(dir, [snapshot], start);
   return restorable.flatMap(({ files }) => files);
 }
 
@@ -209,13 +221,14 @@ export async function restorableFiles(
 export async function restorableFilesSince(
   dir: string,
   snapshots: readonly ChangedFilesSnapshot[],
+  start: ToolFileStart,
 ): Promise<{ snapshot: ChangedFilesSnapshot; files: string[] }[]> {
   const gitWrites = snapshots.filter(
     (snapshot) =>
       snapshot.baselineFileHashes === undefined && (snapshot.restoreFiles ?? []).length > 0,
   );
   const scanned = new Map(
-    (await getChangedFilesSinceSnapshots(dir, gitWrites)).map(({ snapshot, files }) => [
+    (await getChangedFilesSinceSnapshots(dir, gitWrites, start)).map(({ snapshot, files }) => [
       snapshot,
       files,
     ]),
@@ -228,7 +241,7 @@ export async function restorableFilesSince(
     if (changed !== undefined) {
       files = changed.filter((file) => restoreFiles.includes(file));
     } else if (restoreFiles.length > 0) {
-      files = await getEntrySnapshotWrites(dir, snapshot, restoreFiles);
+      files = await getEntrySnapshotWrites(dir, snapshot, start, restoreFiles);
     }
     restorable.push({ snapshot, files });
   }
@@ -251,7 +264,7 @@ export async function restoreWorkspaceFiles(input: {
     return withCheckoutWriteLock(ref.projectDir, () => restoreCheckoutFiles(input));
   }
   if (requested?.length === 0) return { restoredFiles: [] };
-  const files = (await restorableFiles(dir, snapshot)).filter(
+  const files = (await restorableFiles(dir, snapshot, ref)).filter(
     (file) => requested === undefined || requested.includes(file),
   );
   if (files.length === 0) return { restoredFiles: [] };
@@ -291,7 +304,7 @@ async function restoreCheckoutFiles(input: {
   files: readonly string[] | undefined;
 }): Promise<{ restoredFiles: string[]; keptPaths: string[]; savedTo?: string | undefined }> {
   const { ref, dir, snapshot, files: requested } = input;
-  const files = (await getChangedFilesSinceSnapshot(dir, snapshot)).filter(
+  const files = (await getChangedFilesSinceSnapshot(dir, snapshot, ref)).filter(
     (file) =>
       (requested === undefined || requested.includes(file)) &&
       (snapshot.restoreFiles === undefined || snapshot.restoreFiles.includes(file)),

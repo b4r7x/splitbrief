@@ -235,7 +235,7 @@ describe('captureTaskReviewChanges from an entry snapshot (no git)', () => {
       workspaceDir: dir,
       task,
       since: taskStartSnapshot,
-      files: await getChangedFilesSinceSnapshot(dir, taskStartSnapshot),
+      files: await getChangedFilesSinceSnapshot(dir, taskStartSnapshot, ref),
     });
 
     const changes = new Map(
@@ -297,7 +297,7 @@ describe('captureTaskReviewChanges from a git workspace', () => {
       workspaceDir: dir,
       task,
       since: taskStartSnapshot,
-      files: await getChangedFilesSinceSnapshot(dir, taskStartSnapshot),
+      files: await getChangedFilesSinceSnapshot(dir, taskStartSnapshot, ref),
     });
 
     const changes = Object.fromEntries(

@@ -161,7 +161,11 @@ export async function runSingleTask(opts: RunSingleTaskOptions): Promise<Workflo
     return gateStop;
   }
 
-  const taskChangedFiles = await getChangedFilesSinceSnapshot(wctx.workspaceDir, taskStartSnapshot);
+  const taskChangedFiles = await getChangedFilesSinceSnapshot(
+    wctx.workspaceDir,
+    taskStartSnapshot,
+    wctx,
+  );
 
   const report = implState.implResult.report;
   if (report?.status === 'done') {

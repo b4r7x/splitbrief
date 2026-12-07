@@ -278,7 +278,7 @@ async function openWorkspace(
   const keptFiles =
     state.retainedAttempt === null
       ? []
-      : await getChangedFilesSinceSnapshot(dir, state.retainedAttempt.snapshot);
+      : await getChangedFilesSinceSnapshot(dir, state.retainedAttempt.snapshot, ref);
   const removeWorkspaceRoot = addWorkspaceRoot(dir);
   const removeGitCeiling = location.kind === 'staged-copy' ? keepGitDiscoveryIn(dir) : undefined;
   state.removeWorkspaceRoot = () => {

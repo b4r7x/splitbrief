@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   capturePlanningMutationBaseline,
@@ -7,6 +7,7 @@ import {
 } from './mutation-guard.js';
 import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
+import { CLI_TOOL_CATALOG } from '../../../core/runners/cli-tool/catalog.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
 
 describe('planning mutation guard', () => {
@@ -75,6 +76,31 @@ describe('planning mutation guard', () => {
       cleanupTempDir(projectDir);
     }
   });
+
+  it.each(['tracked profile', 'untracked profile', 'symlink', 'new profile'])(
+    'reports a Command Code mutation to a %s',
+    async (kind) => {
+      const projectDir = createTempDir('planning-taste-profile');
+      const path = '.commandcode/taste/taste.md';
+      createTestGitRepo(projectDir, kind === 'tracked profile' ? { [path]: 'mine' } : {});
+      try {
+        mkdirSync(join(projectDir, '.commandcode/taste'), { recursive: true });
+        if (kind === 'untracked profile') writeFileSync(join(projectDir, path), 'mine');
+        const baseline = await capturePlanningMutationBaseline(projectDir);
+        if (kind === 'symlink') symlinkSync('../../init.txt', join(projectDir, path));
+        else writeFileSync(join(projectDir, path), kind === 'new profile' ? 'mine' : '');
+        expect(
+          await findUnexpectedPlanningMutations({
+            projectDir,
+            baseline,
+            internalStatePaths: CLI_TOOL_CATALOG['command-code'].internalStatePaths,
+          }),
+        ).toEqual([path]);
+      } finally {
+        cleanupTempDir(projectDir);
+      }
+    },
+  );
 
   it('does not report session-state churn because internal git status paths stay invisible', async () => {
     const projectDir = createTempDir('planning-mutation-guard-session');

@@ -129,8 +129,8 @@ export async function withAttemptRestoreScope<T>(
         } else {
           const { start, ignored } = scope;
           written = start.unfilteredEntries
-            ? await getEntrySnapshotWrites(dir, start)
-            : (await getChangedFilesSinceSnapshot(dir, start)).filter(
+            ? await getEntrySnapshotWrites(dir, start, ref)
+            : (await getChangedFilesSinceSnapshot(dir, start, ref)).filter(
                 (file) => !coversPath(ignored, file),
               );
           if (writer !== undefined) {

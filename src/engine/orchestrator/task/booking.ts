@@ -26,7 +26,7 @@ export async function lineageRemainder(opts: {
   const { ref, state, task } = opts;
   const since = lineageStart(state, task);
   if (since === undefined) return undefined;
-  const changed = await getChangedFilesSinceSnapshot(opts.workspaceDir, since);
+  const changed = await getChangedFilesSinceSnapshot(opts.workspaceDir, since, ref);
   return lineageBooking({ ref, state, task, since, changed });
 }
 

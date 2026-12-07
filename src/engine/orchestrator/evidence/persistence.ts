@@ -136,7 +136,7 @@ export async function persistSkippedBriefFiles(opts: {
       lineageFiles ??
       (taskStartSnapshot === undefined
         ? undefined
-        : await getChangedFilesSinceSnapshot(wctx.workspaceDir, taskStartSnapshot));
+        : await getChangedFilesSinceSnapshot(wctx.workspaceDir, taskStartSnapshot, wctx));
     const attributed =
       state.workspace?.kind === 'checkout' && keptFiles !== undefined
         ? await attributedCheckoutFiles(wctx, taskStartSnapshot, keptFiles)
@@ -187,7 +187,7 @@ export async function persistStoppedBriefEvidence(
   const changedSince = async (snapshot: ChangedFilesSnapshot): Promise<string[]> => {
     const files = atRest
       ? await changedSinceAtRest(ref, snapshot)
-      : await getChangedFilesSinceSnapshot(workspace.path, snapshot);
+      : await getChangedFilesSinceSnapshot(workspace.path, snapshot, ref);
     if (workspace.kind !== 'checkout') return files;
     const attributed = new Set(await attributedCheckoutFiles(ref, snapshot, files));
     for (const file of files) if (!attributed.has(file)) unresolved.add(file);

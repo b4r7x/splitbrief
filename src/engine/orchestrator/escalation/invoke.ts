@@ -48,6 +48,7 @@ export async function invokeRetryAttempt(
           workspace.projectDir,
           task,
           ctx.taskStartSnapshot,
+          ctx,
         );
         const continuation = briefContinuation({ changed, partial });
         return withAttemptRestoreScope({

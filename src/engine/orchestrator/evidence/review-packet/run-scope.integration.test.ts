@@ -50,7 +50,7 @@ describe('resolveRunReviewScope with Apply-merged paths', () => {
         workspaceDir: p.projectDir,
         task: p.task,
         since,
-        files: await getChangedFilesSinceSnapshot(p.projectDir, since),
+        files: await getChangedFilesSinceSnapshot(p.projectDir, since, p.ref),
       });
       if (when === 'after the task') replaceFolder();
       const scope = await resolveRunReviewScope({
@@ -78,7 +78,7 @@ describe('resolveRunReviewScope with Apply-merged paths', () => {
       workspaceDir: p.projectDir,
       task: p.task,
       since: taskStartSnapshot,
-      files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot),
+      files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot, p.ref),
     });
     writeFileSync(join(p.projectDir, file), merged);
     const workspaceDiff = await getCurrentDiff(
@@ -120,7 +120,7 @@ describe('resolveRunReviewScope with symlinks', () => {
       workspaceDir: p.projectDir,
       task: p.task,
       since: taskStartSnapshot,
-      files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot),
+      files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot, p.ref),
     });
     const base = {
       ref: p.ref,

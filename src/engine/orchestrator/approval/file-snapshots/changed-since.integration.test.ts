@@ -65,7 +65,7 @@ describe('getChangedFilesSinceSnapshot', () => {
       // The status leg: a separate file is dirtied in the working tree.
       writeFileSync(join(dir, 'edited.ts'), 'export const edited = 2;\n');
 
-      const changed = await getChangedFilesSinceSnapshot(dir, snapshot);
+      const changed = await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>());
 
       expect(changed).toEqual(['committed.ts', 'edited.ts']);
     } finally {
@@ -81,7 +81,7 @@ describe('getChangedFilesSinceSnapshot', () => {
       writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 2;\n');
 
       const { result: changed, args: gitCommands } = await childProcessArgs(() =>
-        getChangedFilesSinceSnapshot(dir, snapshot),
+        getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>()),
       );
 
       expect(changed).toEqual(['src/a.ts']);
@@ -102,7 +102,7 @@ describe('getChangedFilesSinceSnapshot', () => {
       // A second file is added while the repo still has zero commits.
       writeFileSync(join(dir, 'added.ts'), 'export const y = 2;');
 
-      const changed = await getChangedFilesSinceSnapshot(dir, snapshot);
+      const changed = await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>());
 
       expect(changed).toContain('added.ts');
     } finally {
@@ -122,14 +122,18 @@ describe('getChangedFilesSinceSnapshot', () => {
       symlinkSync('../../skills/babysit', link, 'dir');
       const snapshot = await getChangedFilesSnapshot(dir);
 
-      expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual([]);
+      expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([]);
 
       rmSync(link);
       symlinkSync('../../skills/other', link, 'dir');
-      expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['.claude/skills/babysit']);
+      expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+        '.claude/skills/babysit',
+      ]);
 
       rmSync(link);
-      expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['.claude/skills/babysit']);
+      expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+        '.claude/skills/babysit',
+      ]);
     } finally {
       cleanupTempDir(dir);
     }
@@ -151,7 +155,9 @@ describe('getChangedFilesSinceSnapshot', () => {
       expect(execSync('git status --porcelain', { cwd: dir, encoding: 'utf8' })).toContain(
         '?? node_modules',
       );
-      expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['src/a.ts']);
+      expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+        'src/a.ts',
+      ]);
     } finally {
       cleanupTempDir(dir);
       cleanupTempDir(deps);
@@ -170,7 +176,7 @@ describe('getChangedFilesSinceSnapshot', () => {
 
       writeFileSync(join(dir, 'node_modules', 'pkg', 'index.js'), 'export const pkg = 2;\n');
 
-      expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual([
+      expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
         'node_modules/pkg/index.js',
       ]);
     } finally {
@@ -219,7 +225,9 @@ describe('getChangedFilesSinceSnapshot — baseline files that leave git status'
     rmSync(join(dir, 'src', 'gone.ts'));
     git.status = ['src/keep.ts'];
 
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['src/gone.ts']);
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+      'src/gone.ts',
+    ]);
   });
 
   it('reports a deletion and a modification together', async () => {
@@ -232,7 +240,7 @@ describe('getChangedFilesSinceSnapshot — baseline files that leave git status'
     writeFileSync(join(dir, 'src', 'keep.ts'), 'export const keep = 2;\n');
     git.status = ['src/keep.ts'];
 
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual([
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
       'src/gone.ts',
       'src/keep.ts',
     ]);
@@ -250,7 +258,9 @@ describe('getChangedFilesSinceSnapshot — baseline files that leave git status'
     git.hasCommits = true;
     git.committedSince = [];
 
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['src/app.ts']);
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+      'src/app.ts',
+    ]);
   });
 
   it('reports a dirty baseline file the worker replaced with a symlink', async () => {
@@ -263,7 +273,9 @@ describe('getChangedFilesSinceSnapshot — baseline files that leave git status'
     symlinkSync('real.ts', join(dir, 'src', 'app.ts'));
     git.status = ['src/app.ts', 'src/real.ts'];
 
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual(['src/app.ts']);
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([
+      'src/app.ts',
+    ]);
   });
 
   it('leaves an untouched dirty baseline file out of the result', async () => {
@@ -273,6 +285,6 @@ describe('getChangedFilesSinceSnapshot — baseline files that leave git status'
 
     git.status = ['src/app.ts'];
 
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual([]);
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>())).toEqual([]);
   });
 });

@@ -107,7 +107,11 @@ describe('fingerprintFiles', () => {
       );
       writeFileSync(join(dir, 'note.txt'), 'zażółć\n');
 
-      const fingerprints = await fingerprintFiles(dir, ['a.bin', 'b.bin', 'note.txt']);
+      const fingerprints = await fingerprintFiles(
+        dir,
+        ['a.bin', 'b.bin', 'note.txt'],
+        new Set<string>(),
+      );
 
       expect(fingerprints.get('a.bin')).not.toBe(fingerprints.get('b.bin'));
       expect(fingerprints.get('note.txt')).toBe(sha256Hex('zażółć\n'));
@@ -353,7 +357,7 @@ describe('changed-files baseline persistence', () => {
         absorbedFiles: new Set(['src/hook-output.ts']),
       });
       const persisted = serializeChangedFilesBaseline(refreshed);
-      const deserialized = deserializeChangedFilesBaseline(persisted);
+      const deserialized = deserializeChangedFilesBaseline(persisted, baseline.toolFileStart);
 
       expect(refreshed.fingerprints.has('src/hook-output.ts')).toBe(true);
       expect(persisted.runStartChangedFiles).toEqual([]);
@@ -400,7 +404,7 @@ describe('changed-files baseline persistence', () => {
         absorbedFiles: new Set(['src/task-output.ts']),
       });
       const persisted = serializeChangedFilesBaseline(refreshed);
-      const deserialized = deserializeChangedFilesBaseline(persisted);
+      const deserialized = deserializeChangedFilesBaseline(persisted, baseline.toolFileStart);
 
       expect(refreshed.fingerprints.has('src/task-output.ts')).toBe(true);
       expect(persisted.runStartChangedFiles).toEqual(['src/dirty.ts']);
@@ -411,10 +415,13 @@ describe('changed-files baseline persistence', () => {
   });
 
   it('deserializes legacy payloads without run-start paths', () => {
-    const baseline = deserializeChangedFilesBaseline({
-      head: 'abc123',
-      fingerprints: { 'src/a.ts': 'hash-a' },
-    });
+    const baseline = deserializeChangedFilesBaseline(
+      {
+        head: 'abc123',
+        fingerprints: { 'src/a.ts': 'hash-a' },
+      },
+      new Set<string>(),
+    );
 
     expect(baseline.runStartChangedFiles).toBeUndefined();
   });
@@ -423,6 +430,7 @@ describe('changed-files baseline persistence', () => {
     const baseline = withActiveTaskSnapshot(
       {
         head: 'abc123',
+        toolFileStart: new Set<string>(),
         fingerprints: new Map([['src/a.ts', 'hash-a']]),
       },
       {
@@ -433,7 +441,7 @@ describe('changed-files baseline persistence', () => {
     );
 
     const persisted = serializeChangedFilesBaseline(baseline);
-    const deserialized = deserializeChangedFilesBaseline(persisted);
+    const deserialized = deserializeChangedFilesBaseline(persisted, baseline.toolFileStart);
 
     expect(persisted.activeTaskSnapshot?.dirtyFileContents['src/a.ts']).toBe('user edit a\n');
     expect(deserialized.activeTaskSnapshot?.dirtyFileContents['src/a.ts']).toBe('user edit a\n');
@@ -647,7 +655,7 @@ describe('changed-files rolling disappearance', () => {
         absorbedFiles: new Set(['never-created.txt']),
       });
       const persisted = serializeChangedFilesBaseline(refreshed);
-      const deserialized = deserializeChangedFilesBaseline(persisted);
+      const deserialized = deserializeChangedFilesBaseline(persisted, baseline.toolFileStart);
 
       expect(persisted.fingerprints['never-created.txt']).toBe('missing');
       expect(refreshed.head).toBe(baseline.head);

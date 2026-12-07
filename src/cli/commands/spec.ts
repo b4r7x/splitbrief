@@ -1,3 +1,4 @@
+import { withStandaloneToolFileStart } from '../../engine/runners/internal-state.js';
 import { registerClipboardProject } from '../../core/attachments/clipboard-retention.js';
 import type { Command } from 'commander';
 import { plainUserMessage } from '../../core/types/user-input.js';
@@ -287,7 +288,9 @@ async function runSpec(feature: string, opts: WorkflowOpts, deps: SpecDeps): Pro
       console.log(
         `Planning feature: ${oneLineDisplayText(feature)} (planner: ${getRunnerCatalogDisplayName(spec.config.planner)})\n`,
       );
-      const plan = await runSpecPlanSession(spec, planner);
+      const plan = await withStandaloneToolFileStart(spec.projectDir, () =>
+        runSpecPlanSession(spec, planner),
+      );
       taskCount = writeSpecArtifacts(spec, plan);
     } finally {
       await release();

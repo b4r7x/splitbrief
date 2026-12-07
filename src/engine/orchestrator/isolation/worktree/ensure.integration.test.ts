@@ -449,12 +449,14 @@ describe('ensureIsolationWorktree', () => {
     expect(wtGitignore.split('\n')).not.toContain(`${TREES_DIR}/`);
 
     const baseline = await getChangedFilesSnapshot(result.worktreePath);
-    expect(await getChangedFilesSinceSnapshot(result.worktreePath, baseline)).toEqual([]);
+    expect(
+      await getChangedFilesSinceSnapshot(result.worktreePath, baseline, new Set<string>()),
+    ).toEqual([]);
 
     await writeFile(join(result.worktreePath, '.gitignore'), `${wtGitignore}dist2/\n`);
-    expect(await getChangedFilesSinceSnapshot(result.worktreePath, baseline)).toEqual([
-      '.gitignore',
-    ]);
+    expect(
+      await getChangedFilesSinceSnapshot(result.worktreePath, baseline, new Set<string>()),
+    ).toEqual(['.gitignore']);
   });
 
   it('promotes only the task edit when the task edits the worktree gitignore', async () => {
@@ -472,7 +474,11 @@ describe('ensureIsolationWorktree', () => {
     const baseline = await getChangedFilesSnapshot(result.worktreePath);
     const wtGitignore = await readFile(join(result.worktreePath, '.gitignore'), 'utf-8');
     await writeFile(join(result.worktreePath, '.gitignore'), `${wtGitignore}dist/\n`);
-    const changed = await getChangedFilesSinceSnapshot(result.worktreePath, baseline);
+    const changed = await getChangedFilesSinceSnapshot(
+      result.worktreePath,
+      baseline,
+      new Set<string>(),
+    );
     expect(changed).toEqual(['.gitignore']);
 
     const promoted = await promoteStagedChanges({
@@ -499,7 +505,11 @@ describe('ensureIsolationWorktree', () => {
 
     const baseline = await getChangedFilesSnapshot(result.worktreePath);
     await writeFile(join(result.worktreePath, 'README.md'), '# edited\n');
-    const changed = await getChangedFilesSinceSnapshot(result.worktreePath, baseline);
+    const changed = await getChangedFilesSinceSnapshot(
+      result.worktreePath,
+      baseline,
+      new Set<string>(),
+    );
     expect(changed).toEqual(['README.md']);
 
     await promoteStagedChanges({

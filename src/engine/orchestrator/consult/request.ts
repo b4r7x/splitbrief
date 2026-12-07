@@ -51,6 +51,7 @@ async function consultUserFiles(
       workspaceDir: ctx.workspaceDir,
       baseline,
       runBase: runBaseOf(ctx, ctx.state),
+      toolFileStart: ctx,
     }),
   );
 }

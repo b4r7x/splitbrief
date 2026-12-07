@@ -97,12 +97,14 @@ describe('createStagedProject', () => {
         writeFileSync(join(staged.projectDir, 'dist', 'bundle.js'), 'ignored output\n');
         writeFileSync(join(staged.projectDir, 'debug.log'), 'ignored log\n');
 
-        expect(await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot)).toEqual([]);
+        expect(
+          await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot, new Set<string>()),
+        ).toEqual([]);
 
         writeFileSync(join(staged.projectDir, 'src', 'app.ts'), 'export const app = false;\n');
-        expect(await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot)).toEqual([
-          'src/app.ts',
-        ]);
+        expect(
+          await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot, new Set<string>()),
+        ).toEqual(['src/app.ts']);
       } finally {
         staged.cleanup();
       }
@@ -123,7 +125,11 @@ describe('createStagedProject', () => {
       try {
         rmSync(join(staged.projectDir, 'src', 'gone.ts'));
 
-        const changed = await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot);
+        const changed = await getChangedFilesSinceSnapshot(
+          staged.projectDir,
+          staged.snapshot,
+          new Set<string>(),
+        );
         expect(changed).toContain('src/gone.ts');
 
         const targetBaseline = await captureAcquisitionBaseline(dir);
@@ -416,17 +422,24 @@ describe('createStagedProject', () => {
 
         const staged = await createStagedProject({ projectDir: dir });
         try {
-          expect(await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot)).toEqual(
-            [],
-          );
+          expect(
+            await getChangedFilesSinceSnapshot(
+              staged.projectDir,
+              staged.snapshot,
+              new Set<string>(),
+            ),
+          ).toEqual([]);
           rmSync(join(staged.projectDir, 'tracked.txt'));
           rmSync(join(staged.projectDir, 'untracked.txt'));
           symlinkSync('other.txt', join(staged.projectDir, 'untracked.txt'));
 
-          expect(await getChangedFilesSinceSnapshot(staged.projectDir, staged.snapshot)).toEqual([
-            'tracked.txt',
-            'untracked.txt',
-          ]);
+          expect(
+            await getChangedFilesSinceSnapshot(
+              staged.projectDir,
+              staged.snapshot,
+              new Set<string>(),
+            ),
+          ).toEqual(['tracked.txt', 'untracked.txt']);
         } finally {
           staged.cleanup();
         }

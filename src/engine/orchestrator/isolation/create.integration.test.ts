@@ -141,13 +141,12 @@ describe('createRunIsolation', () => {
       expect(readdirSync(isolationRoot(dir))).toHaveLength(1);
 
       writeFileSync(join(second.projectDir, 'b.txt'), 'B\n');
-      expect(await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot)).toEqual([
-        'a.txt',
-        'b.txt',
-      ]);
-      expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([
-        'b.txt',
-      ]);
+      expect(
+        await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot, new Set<string>()),
+      ).toEqual(['a.txt', 'b.txt']);
+      expect(
+        await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot, new Set<string>()),
+      ).toEqual(['b.txt']);
     } finally {
       cleanupTempDir(dir);
     }
@@ -199,7 +198,9 @@ describe('createRunIsolation', () => {
 
       const ws = await acquireDirect(handle);
       expect(ws.snapshot.baselineFileHashes).toBeUndefined();
-      expect(await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot, new Set<string>()),
+      ).toEqual([]);
     } finally {
       cleanupTempDir(dir);
     }
@@ -304,7 +305,9 @@ describe('createRunIsolation', () => {
       expect(readlinkSync(join(first.projectDir, '.claude', 'skills', 'babysit'))).toBe(
         '../../skills/babysit',
       );
-      expect(await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot, new Set<string>()),
+      ).toEqual([]);
 
       const continued = isolation();
       const fresh = await continued.acquire({
@@ -972,7 +975,9 @@ describe('createRunIsolation', () => {
         brief: makeAttemptBrief(),
       });
       expect(readFileSync(join(next.projectDir, 'docs', 'guide.md'), 'utf8')).toBe('worker\n');
-      expect(await getChangedFilesSinceSnapshot(next.projectDir, next.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(next.projectDir, next.snapshot, new Set<string>()),
+      ).toEqual([]);
       expect(readFileSync(join(dir, 'docs', 'guide.md'), 'utf8')).toBe('operator\n');
       await nextHandle.dispose();
     } finally {
@@ -998,7 +1003,9 @@ describe('createRunIsolation', () => {
       rmSync(join(first.projectDir, 'alias.md'));
       writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
       const second = await acquireDirect(handle);
-      expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot, new Set<string>()),
+      ).toEqual([]);
       writeFileSync(join(second.projectDir, 'alias.md'), 'attempt\n');
 
       second.cleanup();
@@ -1028,7 +1035,9 @@ describe('createRunIsolation', () => {
       rmSync(join(first.projectDir, 'alias.md'));
       writeFileSync(join(first.projectDir, 'alias.md'), 'worker\n');
       const second = await acquireDirect(handle);
-      expect(await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(second.projectDir, second.snapshot, new Set<string>()),
+      ).toEqual([]);
       await handle.dispose();
     } finally {
       cleanupTempDir(dir);
@@ -1187,7 +1196,9 @@ describe('createRunIsolation', () => {
       expect(ws.sandboxEnv.PATH?.split(delimiter)[0]).toBe(
         realpathSync(join(dir, 'node_modules', '.bin')),
       );
-      expect(await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot, new Set<string>()),
+      ).toEqual([]);
       writeFileSync(join(ws.projectDir, 'earlier.txt'), 'earlier task\n');
       const second = await acquireDirect(handle);
       expect(second.projectDir).toBe(ws.projectDir);
@@ -1282,7 +1293,9 @@ describe('one workspace per run', () => {
 
       expect(readFileSync(join(second.projectDir, 'src.txt'), 'utf8')).toBe('v1\n');
       expect(existsSync(join(second.projectDir, 'operator.txt'))).toBe(false);
-      expect(await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(first.projectDir, first.snapshot, new Set<string>()),
+      ).toEqual([]);
       await handle.dispose();
     } finally {
       cleanupTempDir(dir);
@@ -1302,7 +1315,9 @@ describe('one workspace per run', () => {
 
       expect(readFileSync(join(retry.projectDir, 'src.txt'), 'utf8')).toBe('task one\n');
       expect(readFileSync(join(retry.projectDir, 'one.txt'), 'utf8')).toBe('one\n');
-      expect(await getChangedFilesSinceSnapshot(retry.projectDir, retry.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(retry.projectDir, retry.snapshot, new Set<string>()),
+      ).toEqual([]);
       await handle.dispose();
     } finally {
       cleanupTempDir(dir);
@@ -1341,7 +1356,9 @@ describe('one workspace per run', () => {
       const handle = worktreeRun(dir);
 
       const ws = await acquireDirect(handle);
-      expect(await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(ws.projectDir, ws.snapshot, new Set<string>()),
+      ).toEqual([]);
       await handle.dispose();
 
       expect(existsSync(isolationWorktree(dir))).toBe(true);
@@ -1594,9 +1611,13 @@ describe('run workspace attempts', () => {
           resume: true,
           brief: makeAttemptBrief(),
         });
-        expect(await getChangedFilesSinceSnapshot(resumed.projectDir, resumed.snapshot)).toEqual([
-          'src.txt',
-        ]);
+        expect(
+          await getChangedFilesSinceSnapshot(
+            resumed.projectDir,
+            resumed.snapshot,
+            new Set<string>(),
+          ),
+        ).toEqual(['src.txt']);
         expect(
           (await readWorkspaceRecord({ projectDir: dir, sessionId: SESSION_ID }))?.owner,
         ).toHaveProperty('runId', SESSION_ID);
@@ -1658,9 +1679,13 @@ describe('run workspace attempts', () => {
         expect(readFileSync(join(attempt.projectDir, 'src.txt'), 'utf8')).toBe('earlier\n');
         expect(readFileSync(join(attempt.projectDir, 'earlier.txt'), 'utf8')).toBe('kept\n');
         expect(existsSync(join(attempt.projectDir, 'cut.txt'))).toBe(false);
-        expect(await getChangedFilesSinceSnapshot(attempt.projectDir, attempt.snapshot)).toEqual(
-          [],
-        );
+        expect(
+          await getChangedFilesSinceSnapshot(
+            attempt.projectDir,
+            attempt.snapshot,
+            new Set<string>(),
+          ),
+        ).toEqual([]);
         expect(readFileSync(join(dir, 'src.txt'), 'utf8')).toBe('operator\n');
         await next.dispose();
       } finally {
@@ -1693,7 +1718,9 @@ describe('run workspace attempts', () => {
       expect(attempt.projectDir).toBe(cut.projectDir);
       expect(readFileSync(join(attempt.projectDir, 'large.bin')).equals(large)).toBe(true);
       expect(readFileSync(join(attempt.projectDir, 'src.txt'), 'utf8')).toBe('base\n');
-      expect(await getChangedFilesSinceSnapshot(attempt.projectDir, attempt.snapshot)).toEqual([]);
+      expect(
+        await getChangedFilesSinceSnapshot(attempt.projectDir, attempt.snapshot, new Set<string>()),
+      ).toEqual([]);
       await next.dispose();
     } finally {
       cleanupTempDir(dir);
@@ -1723,9 +1750,13 @@ describe('run workspace attempts', () => {
           brief: makeAttemptBrief(),
         });
         expect(readFileSync(join(reopened.projectDir, 'src.txt'), 'utf8')).toBe('allowed\n');
-        expect(await getChangedFilesSinceSnapshot(reopened.projectDir, reopened.snapshot)).toEqual(
-          [],
-        );
+        expect(
+          await getChangedFilesSinceSnapshot(
+            reopened.projectDir,
+            reopened.snapshot,
+            new Set<string>(),
+          ),
+        ).toEqual([]);
         await continued.dispose();
       } finally {
         cleanupTempDir(dir);

@@ -22,6 +22,7 @@ import { parseShellCommand } from '../../../utils/parse-shell-command.js';
 import type { EventBus } from '../../events/types.js';
 import { publishWarning } from '../publish/notice.js';
 import { sanitizeDiscoveredValidation } from './plan-policy/sanitize.js';
+import { captureToolFileStart } from '../../runners/internal-state.js';
 import { fingerprintFiles } from '../changed-files-baseline.js';
 import { formatValidationCommand, NO_TEST_FILE_FOUND, resolveTestTarget } from './commands.js';
 import type {
@@ -96,7 +97,8 @@ async function formatFiles(opts: {
   const command = detectFormatFixCommand(opts.projectDir);
   if (command === null) return undefined;
   const formattable = opts.changedFiles.filter((file) => FORMATTABLE_FILE.test(file));
-  const before = await fingerprintFiles(opts.projectDir, formattable);
+  const start = captureToolFileStart(opts.projectDir);
+  const before = await fingerprintFiles(opts.projectDir, formattable, start);
   // A file the brief deleted is not handed over: the formatter fails the whole pass on a missing path.
   const files = formattable.filter((file) => before.get(file) !== 'missing');
   if (files.length === 0) return undefined;
@@ -119,7 +121,7 @@ async function formatFiles(opts: {
       ),
     };
   }
-  const after = await fingerprintFiles(opts.projectDir, files);
+  const after = await fingerprintFiles(opts.projectDir, files, start);
   const rewritten = files.filter((file) => before.get(file) !== after.get(file));
   if (rewritten.length === 0) return undefined;
   return {

@@ -27,7 +27,8 @@ export async function restoreAttempt(
   const { projectDir, sessionId } = state.opts;
   await assertAttemptDir(state, dir);
   const checkout = state.runWorkspace?.kind === 'checkout';
-  if (!checkout) snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot);
+  if (!checkout)
+    snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot, state.opts);
   const { restoredFiles, keptPaths, savedTo } = await restoreWorkspaceFiles({
     ref: { projectDir, sessionId },
     dir,
@@ -62,7 +63,7 @@ export async function revertAttempt(
   const reverted = `${brief.task.id} attempt reverted: ${countNoun(restoredFiles.length, 'file')}`;
   const message =
     savedTo === undefined ? reverted : `${reverted}. ${replacedFilesSavedIn(savedTo)}.`;
-  const kept = await keptAtAttemptStart(dir, brief, undefined);
+  const kept = await keptAtAttemptStart(dir, brief, undefined, state.opts);
   state.opts.infoPublisher?.({ message, briefKept: kept?.kept });
   return result;
 }

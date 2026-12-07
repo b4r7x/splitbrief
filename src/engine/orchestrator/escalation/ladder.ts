@@ -17,11 +17,11 @@ import { failedRetry } from './types.js';
 
 /** The files this attempt changed since its snapshot; a diff the consult cannot render is empty. */
 async function attemptChangedFiles(
-  projectDir: string,
+  ctx: EscalationContext,
   snapshot: ChangedFilesSnapshot,
 ): Promise<string[]> {
   try {
-    return await getChangedFilesSinceSnapshot(projectDir, snapshot);
+    return await getChangedFilesSinceSnapshot(ctx.workspaceDir, snapshot, ctx);
   } catch {
     return [];
   }
@@ -34,7 +34,7 @@ async function consult(
   onConsult: (question: ConsultQuestion) => void,
 ): Promise<ConsultApplyOutcome> {
   const snapshot = ladder.attemptSnapshot;
-  const changedFiles = await attemptChangedFiles(ctx.workspaceDir, snapshot);
+  const changedFiles = await attemptChangedFiles(ctx, snapshot);
   const reason: ConsultReason = ladder.blocked !== undefined ? 'blocked' : 'failed';
   onConsult({
     failingOutput: ladder.lastError,

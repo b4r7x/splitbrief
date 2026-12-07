@@ -7,7 +7,7 @@ import { warnError } from '../../../lib/warn.js';
 import { hashTaskBrief } from '../../../core/evidence/brief-hash.js';
 import {
   type ChangeEntry,
-  readChangeEntryForDiff,
+  readRunEntryForDiff,
   sameChangeEntry,
 } from '../approval/file-snapshots/entry/read.js';
 import { entryToRestore } from '../approval/file-snapshots/restore.js';
@@ -46,7 +46,7 @@ export async function captureTaskReviewChanges(opts: {
         file,
         entryStoreDir(opts.ref),
       );
-      const after = await readChangeEntryForDiff(opts.workspaceDir, file);
+      const after = await readRunEntryForDiff(opts.workspaceDir, file, opts.ref);
       if (sameChangeEntry(before, after)) continue;
       changes.push({
         ...identity,

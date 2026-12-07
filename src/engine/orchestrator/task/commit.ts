@@ -94,10 +94,11 @@ export async function validateCommitAndAdvance(opts: ValidateCommitOptions): Pro
   const ownStart = opts.taskStartSnapshot === null ? [] : [opts.taskStartSnapshot];
   // Read before the transition: the pass that closes the lineage drops its start.
   const lineageSince = lineageStart(state, task);
-  const changed = await getChangedFilesSinceSnapshots(opts.workspaceDir, [
-    ...ownStart,
-    ...(lineageSince === undefined ? [] : [lineageSince]),
-  ]);
+  const changed = await getChangedFilesSinceSnapshots(
+    opts.workspaceDir,
+    [...ownStart, ...(lineageSince === undefined ? [] : [lineageSince])],
+    opts,
+  );
   const ownFiles = changed.slice(0, ownStart.length).flatMap(({ files }) => files);
   const [lineage] = changed.slice(ownStart.length).map(({ snapshot, files }) =>
     lineageBooking({

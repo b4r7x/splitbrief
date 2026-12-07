@@ -174,7 +174,7 @@ describe('CLI tool catalog', () => {
       copilot: [],
       'kilo-code': [],
       cursor: [],
-      'command-code': [],
+      'command-code': [{ newEmptyFile: '.commandcode/taste/taste.md' }],
       antigravity: [],
     });
   });

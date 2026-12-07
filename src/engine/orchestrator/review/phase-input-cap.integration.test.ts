@@ -140,7 +140,7 @@ async function completeTask(
     workspaceDir: ref.projectDir,
     task,
     since: taskStartSnapshot,
-    files: await getChangedFilesSinceSnapshot(ref.projectDir, taskStartSnapshot),
+    files: await getChangedFilesSinceSnapshot(ref.projectDir, taskStartSnapshot, ref),
   });
   writeEvidenceLedger(ref, loadOrCreateLedger({ ref, state: makeImplState([task]) }));
 }
@@ -260,6 +260,7 @@ describe('final review input cap', () => {
     expect(prompts[0]).toContain(`The change under review is in \`${changeFile}\``);
     expect(prompts[0]).not.toContain('export const v4999 = ');
     const universe = await resolveRunUniverse({
+      toolFileStart: ref,
       workspaceDir: ref.projectDir,
       baseline: { head: null },
       runBase: undefined,

@@ -1,3 +1,4 @@
+import type { InternalStatePath } from '../../../core/runners/cli-tool/types.js';
 import { readEntryAtRef } from '../../../lib/git/refs.js';
 import { sha256Hex } from '../../../utils/sha256.js';
 import { checkoutWriterRevision, expectedForeignCheckoutWrites } from '../../checkout-writers.js';
@@ -42,14 +43,15 @@ export async function capturePlanningMutationBaseline(
 export async function findUnexpectedPlanningMutations(opts: {
   projectDir: string;
   baseline: PlanningMutationBaseline;
-  internalStatePaths?: readonly string[] | undefined;
+  internalStatePaths?: readonly InternalStatePath[] | undefined;
 }): Promise<string[]> {
   const { projectDir, baseline, internalStatePaths = [] } = opts;
   const changed = await changedFilesSinceBaseline(projectDir, baseline);
   const unexpected = changed.filter(
     (file) =>
-      !internalStatePaths.some((path) =>
-        path.endsWith('/') ? file.startsWith(path) : file === path,
+      !internalStatePaths.some(
+        (path) =>
+          typeof path === 'string' && (path.endsWith('/') ? file.startsWith(path) : file === path),
       ),
   );
   if (unexpected.length === 0 || checkoutWriterRevision(projectDir) === baseline.checkoutRevision) {

@@ -222,7 +222,9 @@ it('roundtrips dirty binary snapshots and detects rewrites with the same decoded
   expect(snapshot.dirtyFileContents).toEqual({});
   writeFileSync(join(root, 'asset.bin'), replacement);
   expect(original.toString('utf8')).toBe(replacement.toString('utf8'));
-  expect(await getChangedFilesSinceSnapshot(root, snapshot)).toEqual(['asset.bin']);
+  expect(await getChangedFilesSinceSnapshot(root, snapshot, new Set<string>())).toEqual([
+    'asset.bin',
+  ]);
   await restoreDirtyFilesFromSnapshot(root, snapshot, ['asset.bin']);
   expect(readFileSync(join(root, 'asset.bin'))).toEqual(original);
   expect(statSync(join(root, 'asset.bin')).mode & 0o777).toBe(0o755);
@@ -246,9 +248,9 @@ it('detects a later dirty binary rewrite when an actual isolation acquisition re
     brief: makeAttemptBrief(),
   });
   writeFileSync(join(workspace.projectDir, 'asset.bin'), Buffer.from([0xfe, 0]));
-  expect(await getChangedFilesSinceSnapshot(workspace.projectDir, workspace.snapshot)).toEqual([
-    'asset.bin',
-  ]);
+  expect(
+    await getChangedFilesSinceSnapshot(workspace.projectDir, workspace.snapshot, new Set<string>()),
+  ).toEqual(['asset.bin']);
 });
 
 it('refuses a binary rollback if a user changed bytes during approval', async () => {

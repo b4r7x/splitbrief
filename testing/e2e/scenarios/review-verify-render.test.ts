@@ -18,6 +18,7 @@ import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-r
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
+import { TUI_SHOTS_PNG } from '#testing/helpers/tui-shots-renders.js';
 import { passingVerdict } from '#testing/helpers/typed-planner.js';
 import type { PtyExitEvent } from '../../integration/cli/pty/capability.js';
 import { terminatePtyProcessGroup } from '../../integration/cli/pty/monitor.js';
@@ -69,6 +70,13 @@ it.each([
     tool: 'command-code',
   },
   {
+    name: 'Command Code reuses the check and render after recreating a deleted profile directory',
+    reads: true,
+    isolation: 'worktree',
+    tool: 'command-code',
+    removeProfile: true,
+  },
+  {
     name: 'Command Code reads the render named by the checkout review',
     reads: true,
     isolation: 'none',
@@ -90,9 +98,23 @@ it.each([
   const { reads, isolation } = scenario;
   const tool = 'tool' in scenario ? scenario.tool : 'cursor';
   const lateRelativeRead = 'lateRelativeRead' in scenario;
+  const removeProfile = 'removeProfile' in scenario;
+  const profileDir = '.commandcode/taste';
+  const profile = join(profileDir, 'taste.md');
   const target = createStopContinueFixture(
-    () => `import { mkdirSync, writeFileSync } from 'node:fs';
+    () => `import { existsSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
+if (${removeProfile}) {
+  const dir = ${JSON.stringify(profileDir)};
+  const file = ${JSON.stringify(profile)};
+  if (existsSync(file)) {
+    unlinkSync(file);
+    rmdirSync(dir);
+  } else {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, 'Project preference');
+  }
+}
 mkdirSync('src', { recursive: true });
 writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
@@ -111,6 +133,32 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   const calls = join(target.tmpDir, 'review-prompts.jsonl');
   const [task] = PLAN_ANSWER.result.tasks;
   if (task === undefined) throw new Error('the fixture plan has no task');
+  const executions = join(target.tmpDir, 'check-executions.txt');
+  const checkScript = 'tools/profile.test.mjs';
+  const renderCheck = { id: 'T001-R1', kind: 'render', value: 'greet-card' };
+  const verifyId = removeProfile ? 'T002-K1' : renderCheck.id;
+  const tasks = removeProfile
+    ? [
+        { ...task, suggestedFiles: [...task.suggestedFiles, profile] },
+        {
+          ...task,
+          id: 'T002',
+          title: 'Remove the profile',
+          suggestedFiles: [profile],
+          dependsOn: [task.id],
+          batch: 2,
+          checks: [{ id: verifyId, kind: 'cmd', value: `node --test ${checkScript}` }, renderCheck],
+        },
+      ]
+    : [{ ...task, checks: [...task.checks, renderCheck] }];
+  if (removeProfile) {
+    writeFileSync(
+      join(target.projectDir, checkScript),
+      `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(executions)}, 'run\\n');
+`,
+    );
+  }
   const plan = {
     result: {
       ...PLAN_ANSWER.result,
@@ -118,15 +166,14 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
         ...criterion,
         checkIds: [...criterion.checkIds, 'T001-R1'],
       })),
-      tasks: [
-        {
-          ...task,
-          checks: [...task.checks, { id: 'T001-R1', kind: 'render', value: 'greet-card' }],
-        },
-      ],
+      tasks,
     },
   };
-  const verdict = passingVerdict({ kind: 'final', taskIds: ['T001'], criterionIds: ['C1'] });
+  const verdict = passingVerdict({
+    kind: 'final',
+    taskIds: tasks.map(({ id }) => id),
+    criterionIds: ['C1'],
+  });
   const unverified = {
     id: 'F1',
     kind: 'unverified',
@@ -134,9 +181,11 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
     taskId: 'T001',
     file: null,
     line: null,
-    text: 'Render greet-card again to confirm the card.',
+    text: removeProfile
+      ? 'Verify the cleanup check.'
+      : 'Render greet-card again to confirm the card.',
     acceptance: null,
-    checkIds: ['T001-R1'],
+    checkIds: [verifyId],
     criterionId: null,
   };
   writeFileSync(
@@ -155,14 +204,14 @@ const log = ${JSON.stringify(renders)};
 const run = (existsSync(log) ? readFileSync(log, 'utf8').split('\\n').filter(Boolean).length : 0) + 1;
 appendFileSync(log, id + '\\n');
 mkdirSync(join(out, 'run-' + run), { recursive: true });
-writeFileSync(join(out, 'run-' + run, 'frame.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+writeFileSync(join(out, 'run-' + run, 'frame.png'), Buffer.from(${JSON.stringify(TUI_SHOTS_PNG.toString('base64'))}, 'base64'));
 `,
   );
   writeFakeNodeCli(
     bin,
     tool === 'cursor' ? 'cursor-agent' : 'cmd',
     `
-const { appendFileSync, readFileSync } = require('node:fs');
+const { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { relative } = require('node:path');
 const commandCode = ${tool === 'command-code'};
 const args = process.argv.slice(2);
@@ -173,12 +222,16 @@ if (args.includes('status')) {
 }
 if (args.includes('--list-models')) { console.log('auto - Auto'); process.exit(0); }
 if (!args.includes(commandCode ? '-p' : '--print')) throw new Error('Unexpected review invocation');
+if (${removeProfile} && !existsSync(${JSON.stringify(profileDir)})) {
+  mkdirSync(${JSON.stringify(profileDir)}, { recursive: true });
+  writeFileSync(${JSON.stringify(profile)}, '');
+}
 const prompt = readFileSync(0, 'utf8');
 const answered = prompt.includes(${JSON.stringify(ANSWER)});
 const list = prompt.split('\\nAttached image paths\\n').at(1);
 const paths = list === undefined ? [] : JSON.parse(list);
 const scenario = prompt.match(/^- greet-card → (.+)$/m)?.[1];
-const images = scenario === undefined ? [] : scenario.startsWith('"') ? [JSON.parse(scenario)] : (() => {
+const images = scenario === undefined || scenario === 'no image produced' ? [] : scenario.startsWith('"') ? [JSON.parse(scenario)] : (() => {
   const mapping = prompt.split('\\n').find((line) => line.startsWith(scenario + ' = attached image '));
   if (mapping === undefined) throw new Error('The render reference has no delivered image: ' + scenario);
   return [paths[Number(mapping.split(' = attached image ')[1]) - 1]];
@@ -204,6 +257,7 @@ if (!answered || ${reads} || commandCode) for (const path of images) {
       event('tool_completed', { result: [{ type: 'text', text: 'Could not attach the render' }] });
     } else {
       const data = readFileSync(path).toString('base64');
+      if (data !== ${JSON.stringify(TUI_SHOTS_PNG.toString('base64'))}) throw new Error('Unexpected render bytes');
       opened.push(path);
       event('tool_completed', { result: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] });
     }
@@ -298,13 +352,15 @@ if (commandCode) {
             () => expect(screen()).toMatch(/Final review re-run (passed|failed)/),
             { timeout: 45_000 },
           );
-          expect(screen()).toContain(
-            reads ? 'Final review re-run passed' : 'Final review re-run failed',
-          );
-          expect(screen().match(/Render greet-card · rendered/g)).toHaveLength(2);
+          if (removeProfile) expect.soft(readFileSync(executions, 'utf8')).toBe('run\n');
+          expect
+            .soft(screen())
+            .toContain(reads ? 'Final review re-run passed' : 'Final review re-run failed');
+          if (!removeProfile)
+            expect(screen().match(/Render greet-card · rendered/g)).toHaveLength(2);
           child.write('\x11');
           await expect.poll(() => outcome, { timeout: 10_000 }).toBeDefined();
-          if (reads) expect(outcome?.exitCode, screen()).toBe(0);
+          if (reads) expect.soft(outcome?.exitCode, screen()).toBe(0);
         } finally {
           if (outcome === undefined) await terminatePtyProcessGroup(child, exit.promise);
           await reapOrphanRunners(target.projectDir);
@@ -315,8 +371,7 @@ if (commandCode) {
     );
     const sessionId = readdirSync(sessionsRoot(target.projectDir))[0];
     if (sessionId === undefined) throw new Error('CLI started without a run');
-    // The pre-review renders once and the verify once; the review after the answer runs no pre-review.
-    expect(readFileSync(renders, 'utf8')).toBe('greet-card\ngreet-card\n');
+    expect(readFileSync(renders, 'utf8')).toBe('greet-card\n'.repeat(removeProfile ? 1 : 2));
     const captured = readFileSync(calls, 'utf8')
       .trim()
       .split('\n')
@@ -326,7 +381,7 @@ if (commandCode) {
     const answered = captured[1]?.prompt ?? '';
     if (tool === 'command-code' && isolation === 'worktree') {
       for (const call of captured) {
-        expect(call.opened).toEqual([expect.stringContaining('call-images-')]);
+        expect.soft(call.opened).toEqual([expect.stringContaining('call-images-')]);
         expect(call.opened.every((path) => !existsSync(path))).toBe(true);
       }
     } else {
@@ -352,7 +407,7 @@ if (commandCode) {
       expect(captured[0]?.opened[0]).not.toBe(captured[1]?.opened[0]);
     }
     expect(asked).not.toMatch(/^- T001-R1 \(exit 0\): /m);
-    expect(answered).toMatch(/^- T001-R1 \(exit 0\): /m);
+    expect(answered).toContain(`- ${verifyId} (exit 0): `);
     const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
     const recordedReads = events.flatMap((event) =>
       event.type === 'runner_call_tool_use' &&
@@ -383,7 +438,7 @@ if (commandCode) {
           ? [event.moment]
           : [],
       ),
-    ).toEqual(['plan', 'verify']);
+    ).toEqual(removeProfile ? ['plan'] : ['plan', 'verify']);
   } finally {
     trustHome.restore();
     cleanupTempDir(target.tmpDir);

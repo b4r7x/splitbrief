@@ -149,7 +149,7 @@ describe('restoreDirtyFilesFromSnapshot', () => {
       writeFileSync(join(dir, 'newdir', 'sub', 'b.ts'), 'export const b = 2;');
 
       // The change universe must surface each created file, not the collapsed dir.
-      const changed = await getChangedFilesSinceSnapshot(dir, snapshot);
+      const changed = await getChangedFilesSinceSnapshot(dir, snapshot, new Set<string>());
       expect(changed).toContain('newdir/a.ts');
       expect(changed).toContain('newdir/sub/b.ts');
 

@@ -22,11 +22,12 @@ export function workspaceSnapshotIgnoreDir(
 }
 
 export function workspaceEntryOptions(
-  projectDir: string,
+  ref: SessionRef,
   workspace: NonNullable<WorkflowState['workspace']>,
 ): WorkspaceEntryOptions {
   return {
-    ignoreProjectDir: workspaceSnapshotIgnoreDir(projectDir, workspace),
+    toolFileStart: ref,
+    ignoreProjectDir: workspaceSnapshotIgnoreDir(ref.projectDir, workspace),
     trackedHead: workspace.kind === 'staged-copy' ? (workspace.base.head ?? undefined) : undefined,
   };
 }

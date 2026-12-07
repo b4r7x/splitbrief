@@ -88,6 +88,8 @@ export type TypedOutputSupport =
 /** How a seat receives an image: a path-taking flag, stdin content blocks, or not at all. */
 export type ImageInputSupport = 'flag' | 'stdin' | 'path' | 'none';
 
+export type InternalStatePath = string | Readonly<{ newEmptyFile: string }>;
+
 export type CliToolDeclarationBase<Id extends string = string> = Readonly<{
   id: Id;
   displayName: string;
@@ -114,7 +116,7 @@ export type CliToolDeclarationBase<Id extends string = string> = Readonly<{
    * state itself: user-authored config under the same dot-directory (e.g.
    * `.opencode/plugin/`) must stay guarded.
    */
-  internalStatePaths: readonly string[];
+  internalStatePaths: readonly InternalStatePath[];
   compatibility: CliCompatibility;
   modelDiscoveryMode: CliModelDiscoveryMode;
   mandatoryPreflightFacts: readonly CliPreflightFact[];

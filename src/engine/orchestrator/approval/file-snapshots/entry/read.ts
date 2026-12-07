@@ -1,3 +1,5 @@
+import type { SessionRef } from '../../../../../core/types/session-ref.js';
+import { isGeneratedToolFile } from '../../../../runners/internal-state.js';
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
 import { constants, type Stats } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -163,6 +165,15 @@ export async function readChangeEntry(
   relativePath: string,
 ): Promise<ChangeEntry> {
   return readObservedChangeEntry(await observeChangeEntry(projectDir, relativePath));
+}
+
+export async function readRunEntryForDiff(
+  projectDir: string,
+  path: string,
+  ref: SessionRef,
+): Promise<ChangeEntry> {
+  if (await isGeneratedToolFile(projectDir, path, ref)) return { kind: 'absent' };
+  return readChangeEntryForDiff(projectDir, path);
 }
 
 export async function readChangeEntryForDiff(

@@ -11,6 +11,7 @@ import type {
   ReviewPacket,
   ReviewPacketFinalReviewStatus,
 } from '../../../../core/schemas/review/packet.js';
+import { generatedToolStatePaths, type ToolFileStart } from '../../../runners/internal-state.js';
 import { REVIEW_FILE, STATE_FILE, sessionDir } from '../../../../core/paths.js';
 import { getCommittedFilesSince, getCurrentDiff, getDiffSince } from '../../../../lib/git/diff.js';
 import { getGitStatus } from '../../../../lib/git/files.js';
@@ -73,6 +74,7 @@ async function readRunWorkingTree(
   workspaceDir: string,
   baseline: PersistedRunBaseline,
   runBase: RunBase | undefined,
+  start: ToolFileStart,
 ): Promise<RunWorkingTree> {
   const base = await resolveRunStartBase({ projectDir: workspaceDir, head: baseline.head });
   const status = await getGitStatus(workspaceDir);
@@ -89,12 +91,14 @@ async function readRunWorkingTree(
     (await gitignoreDiffersOnlyBySplitbriefBookkeeping(workspaceDir))
       ? ['.gitignore']
       : [];
-  const notRunFiles = new Set([...preRunFiles, ...setupFiles]);
+  const generated = await generatedToolStatePaths(workspaceDir, new Set(working), start);
+  const notRunFiles = new Set([...preRunFiles, ...setupFiles, ...generated]);
   const preRunChanges: RunWorkingTree['preRunChanges'] = new Map();
   if (preRunFiles.length > 0) {
     if (runBase === undefined) throw runUniverseError.missingRunBase();
     const read = await createRunBaseReader({ ...runBase, workspaceDir });
     for (const file of preRunFiles) {
+      if (generated.includes(file)) continue;
       const atBase = await read(file);
       if (atBase.kind === 'new' || atBase.kind === 'changed') preRunChanges.set(file, atBase);
     }
@@ -125,6 +129,7 @@ async function compareWorkspace(workspaceDir: string, runBase: RunBase | undefin
     ...runBase,
     workspaceDir,
     workspaceEntryOptions: {
+      toolFileStart: runBase,
       ignoreProjectDir: runBase.projectDir,
       trackedHead: runBase.head ?? undefined,
     },
@@ -168,11 +173,17 @@ export async function resolveRunUniverse(input: {
   workspaceDir: string;
   baseline: PersistedRunBaseline;
   runBase: RunBase | undefined;
+  toolFileStart: ToolFileStart;
 }): Promise<RunUniverse> {
   const { workspaceDir } = input;
   if (!existsSync(join(workspaceDir, '.git')))
     return universeWithoutGit(workspaceDir, input.runBase);
-  const tree = await readRunWorkingTree(workspaceDir, input.baseline, input.runBase);
+  const tree = await readRunWorkingTree(
+    workspaceDir,
+    input.baseline,
+    input.runBase,
+    input.toolFileStart,
+  );
   const gitDiff =
     tree.base.kind === 'working-tree-only'
       ? await getCurrentDiff(workspaceDir, tree.untracked)
@@ -223,6 +234,7 @@ export async function resolveChangedFiles(opts: {
   missing: string[];
   baseline: PersistedRunBaseline | undefined;
   runBase: RunBase | undefined;
+  toolFileStart: ToolFileStart;
 }): Promise<string[]> {
   const { workspaceDir, drift, missing, baseline } = opts;
   if (drift) return uniqueSorted(drift.changedFiles);
@@ -233,7 +245,7 @@ export async function resolveChangedFiles(opts: {
   const inGit = existsSync(join(workspaceDir, '.git'));
   try {
     const { changedFiles: files } = inGit
-      ? await readRunWorkingTree(workspaceDir, baseline, opts.runBase)
+      ? await readRunWorkingTree(workspaceDir, baseline, opts.runBase, opts.toolFileStart)
       : await compareWorkspace(workspaceDir, opts.runBase);
     if (files.length === 0) uniquePush(missing, 'changed files');
     return files;

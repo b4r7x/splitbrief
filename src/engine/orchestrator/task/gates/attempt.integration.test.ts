@@ -540,7 +540,7 @@ describe('gateAttemptChanges', () => {
           sandboxEnv: {},
           snapshot,
           targetBaseline: undefined,
-          changedFiles: () => getChangedFilesSinceSnapshot(projectDir, snapshot),
+          changedFiles: () => getChangedFilesSinceSnapshot(projectDir, snapshot, new Set<string>()),
           cleanup,
           revert: vi.fn(),
           discard: () => Promise.reject(failure),

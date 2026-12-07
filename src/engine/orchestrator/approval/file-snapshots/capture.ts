@@ -1,3 +1,8 @@
+import type { SessionRef } from '../../../../core/types/session-ref.js';
+import {
+  captureToolFileStart,
+  withoutGeneratedToolState,
+} from '../../../runners/internal-state.js';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkdir } from 'node:fs/promises';
@@ -26,6 +31,7 @@ type ExpandedChangedFiles = {
 };
 
 export type CaptureSnapshotOptions = {
+  session?: SessionRef;
   /**
    * Records a changed symlink that leaves the project, or has an absolute
    * target, as absent instead of refusing the capture. Only for workspaces
@@ -111,7 +117,11 @@ export async function getChangedFilesSnapshot(
       if (!isInternalGitStatusPath(entry)) onEmbeddedRepo(entry);
     }
   }
-  const files = uniqueProjectFiles(expandedChanged);
+  const files = await withoutGeneratedToolState(
+    projectDir,
+    uniqueProjectFiles(expandedChanged),
+    opts.session ?? captureToolFileStart(projectDir),
+  );
   const gitlinks = await listGitlinkPaths(projectDir);
   const gitlinkSet = new Set(gitlinks);
   const captured = files.filter((file) => !gitlinkSet.has(file));

@@ -5,6 +5,7 @@ import { isInDeclaredSet } from '../../../core/scope/declared-set.js';
 import { lineageIdOf } from '../../../core/state/task-insert.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { diffFileEntries } from '../../../lib/git/entry-diff.js';
+import { isGeneratedToolFile } from '../../runners/internal-state.js';
 import { orderChangedFiles } from '../../change-detection.js';
 import type { ConsultPromptInput } from '../../spec/prompts/consult/types.js';
 import { getChangedFilesSinceSnapshot } from '../approval/file-snapshots/changed-since.js';
@@ -20,7 +21,9 @@ async function taskFileDiff(
 ): Promise<string> {
   try {
     const before = await entryToRestore(projectDir, snapshot, file, entryStoreDir(ref));
-    const after = await readChangeEntry(projectDir, file);
+    const after = (await isGeneratedToolFile(projectDir, file, ref))
+      ? ({ kind: 'absent' } as const)
+      : await readChangeEntry(projectDir, file);
     return await diffFileEntries({
       path: file,
       before: before.kind === 'absent' ? null : before,
@@ -48,7 +51,7 @@ export async function taskDiff(
   if (start === undefined) return null;
   let files: string[];
   try {
-    files = await getChangedFilesSinceSnapshot(projectDir, start);
+    files = await getChangedFilesSinceSnapshot(projectDir, start, ref);
   } catch {
     // The diff is context for the answer; a workspace that cannot be read must not stop the call.
     return null;

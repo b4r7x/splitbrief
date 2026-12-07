@@ -1,3 +1,8 @@
+import {
+  captureToolFileStart,
+  isGeneratedToolFile,
+  type ToolFileStart,
+} from './runners/internal-state.js';
 import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import { constants, createWriteStream, existsSync } from 'node:fs';
@@ -43,6 +48,7 @@ type ObservedEntry =
   | { kind: 'unreadable'; error: string };
 
 export type ChangeDetectorBaseline = {
+  toolFileStart: ToolFileStart;
   kind: 'git-status' | 'file-hashes';
   entries: ReadonlyMap<string, ObservedEntry>;
   wasIgnored: (file: string) => boolean;
@@ -119,9 +125,11 @@ async function observeEntry(
   projectDir: string,
   file: string,
   kind: ChangeDetectionKind,
+  toolFileStart: ToolFileStart,
   { store, acquisitionStore }: PreimageStores = {},
 ): Promise<ObservedEntry> {
   try {
+    if (await isGeneratedToolFile(projectDir, file, toolFileStart)) return ABSENT_ENTRY;
     const entry = await observeChangeEntry(projectDir, file);
     if (entry.kind === 'directory' || entry.kind === 'blocked') return ABSENT_ENTRY;
     if (entry.kind !== 'file') return entry;
@@ -168,6 +176,7 @@ export async function captureChangeDetectorBaseline(
     ignoreProjectDir?: string | undefined;
   } = {},
 ): Promise<ChangeDetectorBaseline> {
+  const toolFileStart = captureToolFileStart(projectDir);
   const { ignoreProjectDir } = opts;
   const kind = opts.kind ?? (hasGitMetadata(projectDir) ? 'git-status' : 'file-hashes');
   const visibility = new Map<string, 'ignored' | 'observed'>();
@@ -255,10 +264,11 @@ export async function captureChangeDetectorBaseline(
   }
   const files = tracked === null ? undefined : candidatePaths(projectDir, dirty);
   const entries = await readEach(candidatePaths(projectDir, paths), (file) =>
-    observeEntry(projectDir, file, kind, opts),
+    observeEntry(projectDir, file, kind, toolFileStart, opts),
   );
   return {
     kind,
+    toolFileStart,
     entries,
     wasIgnored(file) {
       if (visibility.get(file) === 'ignored') return true;
@@ -310,7 +320,7 @@ export async function readCallChanges(
         start = ABSENT_ENTRY;
       }
     }
-    const end = await observeEntry(projectDir, file, before.kind);
+    const end = await observeEntry(projectDir, file, before.kind, before.toolFileStart);
     if (start.kind !== 'unreadable' && end.kind !== 'unreadable' && sameChangeEntry(start, end)) {
       return undefined;
     }

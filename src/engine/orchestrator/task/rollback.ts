@@ -84,7 +84,10 @@ export async function restoreExhaustedTaskFiles(opts: {
     failureMessage: 'Failed to restore the changes of the failing brief to its start',
   });
   if (message === undefined) return undefined;
-  return { message, briefKept: (await briefKeptFiles(opts.wctx.workspaceDir, snapshot))?.length };
+  return {
+    message,
+    briefKept: (await briefKeptFiles(opts.wctx.workspaceDir, snapshot, opts.wctx))?.length,
+  };
 }
 
 export function restoreHookDeniedTaskFiles(opts: {

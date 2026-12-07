@@ -193,7 +193,7 @@ async function captureApplyComparison(input: {
 }): Promise<Omit<ApplyStates, 'checkoutBlockers'>> {
   const { projectDir, sessionId, workspace } = input;
   const workspaceDir = workspace.path;
-  const options = workspaceEntryOptions(projectDir, workspace);
+  const options = workspaceEntryOptions({ projectDir, sessionId }, workspace);
   const workspaceComparison = await captureWorkspaceComparison({
     projectDir,
     sessionId,

@@ -256,7 +256,7 @@ describe('workspace during planning', () => {
           ...ref,
           snapshotId: workspace.base.snapshotId,
           workspaceDir: workspace.path,
-          workspaceEntryOptions: {},
+          workspaceEntryOptions: { toolFileStart: ref },
         });
         const base = entries.base.get('.gitignore');
         expect(

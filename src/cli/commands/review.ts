@@ -1,3 +1,4 @@
+import { withStandaloneToolFileStart } from '../../engine/runners/internal-state.js';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import chalk from 'chalk';
@@ -328,7 +329,9 @@ async function runReview(opts: ReviewOpts, deps: ReviewCommandDeps): Promise<voi
   const stamp = reviewStamp(new Date());
   const run = { projectDir, opts, stamp, relativeDir: join(SPLITBRIEF_DIR, REVIEWS_DIR, stamp) };
   const prepared = await prepareReviewer(run, deps, seat);
-  const verdict = await requestVerdict(run, diff, prepared);
+  const verdict = await withStandaloneToolFileStart(projectDir, () =>
+    requestVerdict(run, diff, prepared),
+  );
   const outcome = writeReviewRecord(run, verdict);
   if (outcome.kind === 'fail') process.exitCode = 2;
 }

@@ -188,7 +188,7 @@ async function produce(
   await settleMidCallDeliveries({ projectDir, sessionId });
   absorbCorrections(input, shared);
   const invoke = async (followup: boolean): Promise<ImplementerResult> => {
-    const changed = await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot);
+    const changed = await changedDeclaredFiles(workspace.projectDir, task, taskStartSnapshot, wctx);
     const correction = await buildCorrectionInput(shared.state, task, wctx, (state) => {
       shared.state = state;
       input.setTrackedState(state);

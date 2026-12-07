@@ -74,6 +74,7 @@ export async function resolveReviewBounds(input: {
     workspaceDir,
     baseline,
     runBase: runBaseOf({ projectDir, sessionId }, state),
+    toolFileStart: input,
   });
   const userFiles = runUserFiles(universe);
   const reviewScope = await resolveRunReviewScope({
@@ -189,6 +190,7 @@ export async function collectReviewInputs(input: {
   const plan = reviewPlanData(state);
   const { seatTakesImages, checkIds, renders } = await collectReviewRenders({
     projectDir,
+    sessionId,
     workspaceDir,
     config,
     runner,
@@ -238,6 +240,7 @@ export async function collectReviewInputs(input: {
 
 async function collectReviewRenders(input: {
   projectDir: string;
+  sessionId: string;
   workspaceDir: string;
   config: Config;
   runner: ReviewerConfig;
@@ -253,7 +256,7 @@ async function collectReviewRenders(input: {
   try {
     reviewCandidateId = await currentCandidateId(
       workspaceDir,
-      deserializeChangedFilesBaseline(input.baseline),
+      deserializeChangedFilesBaseline(input.baseline, input),
       workspaceSnapshotIgnoreDir(projectDir, state.workspace),
     );
   } catch (err) {

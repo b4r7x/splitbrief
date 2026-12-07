@@ -37,7 +37,7 @@ describe('keptAtAttemptStart', () => {
     const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
 
     const { result, args } = await childProcessArgs(() =>
-      keptAtAttemptStart(ref.projectDir, brief, undefined),
+      keptAtAttemptStart(ref.projectDir, brief, undefined, ref),
     );
 
     expect(result).toEqual({ kept: 3, afterPutBack: 3 });
@@ -55,7 +55,7 @@ describe('keptAtAttemptStart', () => {
     const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
 
     const { result, args } = await childProcessArgs(() =>
-      keptAtAttemptStart(ref.projectDir, brief, attempt),
+      keptAtAttemptStart(ref.projectDir, brief, attempt, ref),
     );
 
     expect(result).toEqual({ kept: 4, afterPutBack: 3 });
@@ -73,7 +73,7 @@ describe('keptAtAttemptStart', () => {
     const brief = { task: makeTask(), taskStartSnapshot, replacedStarts };
 
     const { result, args } = await childProcessArgs(() =>
-      keptAtAttemptStart(ref.projectDir, brief, undefined),
+      keptAtAttemptStart(ref.projectDir, brief, undefined, ref),
     );
 
     expect(result).toEqual({ kept: 3, afterPutBack: 3 });
@@ -116,7 +116,7 @@ describe('keptBriefFiles', () => {
     });
 
     expect(
-      await keptBriefFiles(projectDir, state, { kind: 'brief', taskId: task.id, attempt: 0 }),
+      await keptBriefFiles(projectDir, state, { kind: 'brief', taskId: task.id, attempt: 0 }, ref),
     ).toEqual(['src/main.ts', 'src/helper.ts']);
   });
 });
@@ -130,6 +130,8 @@ describe('changedDeclaredFiles', () => {
       head: '0123456789abcdef0123456789abcdef01234567',
     };
     writeFileSync(join(projectDir, 'src/main.ts'), 'export const main = 1;\n');
-    expect(await changedDeclaredFiles(projectDir, task, snapshot)).toBeUndefined();
+    expect(
+      await changedDeclaredFiles(projectDir, task, snapshot, new Set<string>()),
+    ).toBeUndefined();
   });
 });

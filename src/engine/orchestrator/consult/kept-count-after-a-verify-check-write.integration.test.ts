@@ -69,10 +69,15 @@ async function verifyAfterCheckWrite(attemptIsRetry: boolean) {
   const { bus, events } = makeBusRecorder();
   const isolation = {
     keptAtBriefStart: async (brief: AttemptBrief) =>
-      (await keptAtAttemptStart(projectDir, brief, undefined))?.kept,
+      (await keptAtAttemptStart(projectDir, brief, undefined, ref))?.kept,
   };
   const countBefore = (
-    await keptAtAttemptStart(projectDir, attemptBrief(state, task, taskStartSnapshot), undefined)
+    await keptAtAttemptStart(
+      projectDir,
+      attemptBrief(state, task, taskStartSnapshot),
+      undefined,
+      ref,
+    )
   )?.kept;
   await applyConsultAnswer(
     {
@@ -105,7 +110,12 @@ async function verifyAfterCheckWrite(attemptIsRetry: boolean) {
   const stays =
     saved === null
       ? []
-      : await keptBriefFiles(projectDir, saved, { kind: 'brief', taskId: task.id, attempt: 2 });
+      : await keptBriefFiles(
+          projectDir,
+          saved,
+          { kind: 'brief', taskId: task.id, attempt: 2 },
+          ref,
+        );
   const laterScope = async (): Promise<number | undefined> => {
     if (saved === null) return undefined;
     await withAttemptRestoreScope({

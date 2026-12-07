@@ -63,6 +63,7 @@ export async function buildReviewPacket(opts: BuildReviewPacketOptions): Promise
     missing,
     baseline: opts.state.changedFilesBaseline,
     runBase: runBaseOf(opts, opts.state),
+    toolFileStart: opts,
   });
   const checkpoints = await readCheckpoints(opts.projectDir, opts.sessionId, missing);
   const finalReview = await buildFinalReview({

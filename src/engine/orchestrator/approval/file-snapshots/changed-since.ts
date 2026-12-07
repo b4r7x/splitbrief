@@ -1,3 +1,5 @@
+import type { ToolFileStart } from '../../../runners/internal-state.js';
+import { isGeneratedToolFile, withoutGeneratedToolState } from '../../../runners/internal-state.js';
 import { dirname, join } from 'node:path';
 import { isInternalGitStatusPath } from '../../../../core/paths.js';
 import type { ChangedFilesSnapshot } from '../../../../core/schemas/workflow/changed-files.js';
@@ -26,15 +28,16 @@ function snapshotPaths(snapshot: ChangedFilesSnapshot): string[] {
 export async function getEntrySnapshotWrites(
   dir: string,
   snapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
   paths?: readonly string[],
 ): Promise<string[]> {
   if (paths !== undefined && !snapshot.unfilteredEntries) {
-    return compareEntryPaths(dir, snapshot, paths);
+    return compareEntryPaths(dir, snapshot, paths, undefined, start);
   }
   return withStagedDirectoryAccess(dir, 0o500, async (prepareDirectory) => {
     if (paths !== undefined) {
       for (const path of paths) await prepareDirectory(dirname(path));
-      return compareEntryPaths(dir, snapshot, paths);
+      return compareEntryPaths(dir, snapshot, paths, undefined, start);
     }
     const visible = new Set(
       await listWorkspaceEntries(dir, { ignoreProjectDir: null, prepareDirectory }),
@@ -44,6 +47,7 @@ export async function getEntrySnapshotWrites(
       snapshot,
       new Set([...snapshotPaths(snapshot), ...visible]),
       visible,
+      start,
     );
   });
 }
@@ -52,13 +56,14 @@ async function compareEntryPaths(
   dir: string,
   snapshot: ChangedFilesSnapshot,
   candidates: Iterable<string>,
-  visible?: ReadonlySet<string>,
+  visible: ReadonlySet<string> | undefined,
+  start: ToolFileStart,
 ): Promise<string[]> {
   const changed: string[] = [];
   for (const path of candidates) {
     if (isProcessOutputSink(join(dir, path))) continue;
     const current: Awaited<ReturnType<typeof observeChangeEntry>> =
-      visible === undefined || visible.has(path)
+      (visible === undefined || visible.has(path)) && !(await isGeneratedToolFile(dir, path, start))
         ? await observeChangeEntry(dir, path)
         : { kind: 'absent' };
     const savedLink = snapshot.symlinks?.[path];
@@ -110,8 +115,9 @@ function withoutProcessOutputSinks(projectDir: string, files: string[]): string[
 export async function getChangedFilesSinceSnapshot(
   projectDir: string,
   snapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
 ): Promise<string[]> {
-  const changed = await getChangedFilesSinceSnapshots(projectDir, [snapshot]);
+  const changed = await getChangedFilesSinceSnapshots(projectDir, [snapshot], start);
   return changed.flatMap(({ files }) => files);
 }
 
@@ -122,16 +128,17 @@ export async function getChangedFilesSinceSnapshot(
 export async function getChangedFilesSinceSnapshots(
   projectDir: string,
   snapshots: readonly ChangedFilesSnapshot[],
+  start: ToolFileStart,
 ): Promise<{ snapshot: ChangedFilesSnapshot; files: string[] }[]> {
   let git: { currentFiles: string[]; head: string | null } | undefined;
   const committedSince = new Map<string, string[]>();
   const changed: { snapshot: ChangedFilesSnapshot; files: string[] }[] = [];
   for (const snapshot of snapshots) {
     if (snapshot.baselineFileHashes !== undefined) {
-      changed.push({ snapshot, files: await entriesChangedSince(projectDir, snapshot) });
+      changed.push({ snapshot, files: await entriesChangedSince(projectDir, snapshot, start) });
       continue;
     }
-    git ??= await readGitChanges(projectDir);
+    git ??= await readGitChanges(projectDir, start);
     let committed = committedSince.get(snapshot.head);
     if (committed === undefined) {
       committed =
@@ -142,7 +149,7 @@ export async function getChangedFilesSinceSnapshots(
     }
     changed.push({
       snapshot,
-      files: await gitFilesChangedSince(projectDir, snapshot, git.currentFiles, committed),
+      files: await gitFilesChangedSince(projectDir, snapshot, git.currentFiles, committed, start),
     });
   }
   return changed;
@@ -151,30 +158,36 @@ export async function getChangedFilesSinceSnapshots(
 async function entriesChangedSince(
   projectDir: string,
   snapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
 ): Promise<string[]> {
   const base = snapshotPaths(snapshot);
   if (snapshot.unfilteredEntries) {
     const { files, ignored } = await listWorkspaceChangePaths(projectDir, base, {
+      toolFileStart: start,
       ignoreProjectDir: snapshot.ignoreProjectDir,
     });
     const paths = [...new Set([...base, ...files])].filter((path) => !ignored.has(path));
-    return compareEntryPaths(projectDir, snapshot, paths, files);
+    return compareEntryPaths(projectDir, snapshot, paths, files, start);
   }
   const visible = new Set(
     await listWorkspaceEntries(projectDir, { ignoreProjectDir: snapshot.ignoreProjectDir }),
   );
-  return compareEntryPaths(projectDir, snapshot, new Set([...base, ...visible]), visible);
+  return compareEntryPaths(projectDir, snapshot, new Set([...base, ...visible]), visible, start);
 }
 
 // HEAD is read after the status: a commit between the two reads leaves its files in one of them.
 async function readGitChanges(
   projectDir: string,
+  start: ToolFileStart,
 ): Promise<{ currentFiles: string[]; head: string | null }> {
   const { files } = await expandChangedDirEntries(
     projectDir,
     await getCurrentChangedFiles(projectDir),
   );
-  return { currentFiles: uniqueProjectFiles(files), head: await readHeadSha(projectDir) };
+  return {
+    currentFiles: await withoutGeneratedToolState(projectDir, uniqueProjectFiles(files), start),
+    head: await readHeadSha(projectDir),
+  };
 }
 
 async function gitFilesChangedSince(
@@ -182,6 +195,7 @@ async function gitFilesChangedSince(
   snapshot: ChangedFilesSnapshot,
   currentFiles: readonly string[],
   committedFiles: readonly string[],
+  start: ToolFileStart,
 ): Promise<string[]> {
   // A recorded project symlink changed once it no longer holds its target:
   // deleted, pointed elsewhere, or replaced by something that is not that link.
@@ -217,6 +231,11 @@ async function gitFilesChangedSince(
                 sha256: sha256Hex(Buffer.from(inline.base64, 'base64')),
                 mode: inline.mode,
               };
+        if (await isGeneratedToolFile(projectDir, file, start)) {
+          return (saved === undefined ? snapshot.dirtyFileContents[file] : saved) === null
+            ? null
+            : file;
+        }
         if (saved !== undefined) {
           let current: FileSnapshotEntry;
           try {

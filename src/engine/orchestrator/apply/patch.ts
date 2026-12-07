@@ -163,7 +163,7 @@ export async function writeRunPatch(
   const { files: visible, ignored } = await listWorkspaceChangePaths(
     workspace.path,
     basePaths,
-    workspaceEntryOptions(projectDir, workspace),
+    workspaceEntryOptions(ref, workspace),
   );
   const paths = [...new Set([...basePaths, ...visible])]
     .filter((path) => !ignored.has(path))

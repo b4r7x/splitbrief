@@ -90,7 +90,7 @@ export async function keptAtBriefStart(
       opened.kind === 'checkout'
         ? await pendingCheckoutApproval({ projectDir, sessionId }, brief.task)
         : await retainedAttemptSnapshot(state);
-    return (await keptAtAttemptStart(opened.projectDir, brief, held))?.kept;
+    return (await keptAtAttemptStart(opened.projectDir, brief, held, state.opts))?.kept;
   } catch {
     return undefined;
   }
@@ -139,7 +139,7 @@ async function acquireWorkspace(
   const snapshot = resumed
     ? retained
     : (pendingApproval ?? (await captureWorkspaceSnapshot(dir, ref)));
-  const keptAtStart = (await keptAtAttemptStart(dir, input.brief, snapshot))?.afterPutBack;
+  const keptAtStart = (await keptAtAttemptStart(dir, input.brief, snapshot, ref))?.afterPutBack;
   const sandboxEnv = resumed
     ? await state.sandboxEnvs.resumedEnv(dir, input.role, input.config)
     : await state.sandboxEnvs.workspaceEnv(
@@ -160,8 +160,8 @@ async function acquireWorkspace(
     changeDetection: 'file-hashes',
     changedFiles: () =>
       pendingApproval === undefined
-        ? getChangedFilesSinceSnapshot(dir, snapshot)
-        : restorableFiles(dir, pendingApproval),
+        ? getChangedFilesSinceSnapshot(dir, snapshot, ref)
+        : restorableFiles(dir, pendingApproval, ref),
     cleanup: () => {
       if (state.disposed || preserved || state.ownedWorkspace !== workspace) return;
       queueCleanup(state, dir, snapshot, input.brief);
@@ -178,7 +178,7 @@ async function acquireWorkspace(
       if (inCheckout && snapshot.restoreFiles !== undefined) {
         snapshot.restoreFiles = snapshot.restoreFiles.filter((file) => !files.includes(file));
       }
-      const kept = await keptAtAttemptStart(dir, input.brief, undefined);
+      const kept = await keptAtAttemptStart(dir, input.brief, undefined, ref);
       return { restoredFiles, savedTo, briefKept: kept?.kept };
     },
     retain: () => {
@@ -204,7 +204,7 @@ async function acquireWorkspace(
                 await clearPendingCheckoutApproval(ref);
               }
             } else {
-              snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot);
+              snapshot.restoreFiles ??= await getChangedFilesSinceSnapshot(dir, snapshot, ref);
               await saveRecord(state, workspace, true);
             }
           } catch (cause) {

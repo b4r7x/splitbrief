@@ -75,9 +75,9 @@ it('reacquires actual bytes and the original approval baseline without overwriti
   });
   expect(workspace.projectDir).toBe(f.workspace.projectDir);
   expect(readFileSync(join(workspace.projectDir, 'partial.ts'), 'utf8')).toBe('silent partial');
-  expect(await getChangedFilesSinceSnapshot(workspace.projectDir, workspace.snapshot)).toEqual([
-    'partial.ts',
-  ]);
+  expect(
+    await getChangedFilesSinceSnapshot(workspace.projectDir, workspace.snapshot, new Set<string>()),
+  ).toEqual(['partial.ts']);
   const promotion = await promoteStagedChanges({
     targetProjectDir: f.projectDir,
     stagedProjectDir: workspace.projectDir,

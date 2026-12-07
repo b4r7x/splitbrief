@@ -6,6 +6,12 @@ import { getCurrentChangedFiles } from '../../lib/git/files.js';
 import { resolveRunStartBase } from '../../lib/git/refs.js';
 import { readHeadSha } from '../../lib/git/repository.js';
 import { isInternalGitStatusPath } from '../../core/paths.js';
+import {
+  captureToolFileStart,
+  isGeneratedToolFile,
+  withoutGeneratedToolState,
+  type ToolFileStart,
+} from '../runners/internal-state.js';
 import { isENOENT } from '../../utils/errno.js';
 import { isProcessOutputSink } from '../../lib/process/stdio-sinks.js';
 import { assertExistingPathConfined, assertPathConfined } from '../../lib/fs/confinement.js';
@@ -22,6 +28,7 @@ import type { SessionRef } from '../../core/types/session-ref.js';
 import { gitignoreDiffersOnlyBySplitbriefBookkeeping } from '../../core/gitignore-bookkeeping.js';
 
 export type ChangedFilesBaseline = {
+  toolFileStart: ToolFileStart;
   head: string | null;
   /** values: a sha256 hex, 'missing', 'unreadable', or 'symlink:<target>' for a project symlink */
   fingerprints: Map<string, string>;
@@ -48,8 +55,10 @@ export function serializeChangedFilesBaseline(
 
 export function deserializeChangedFilesBaseline(
   persisted: PersistedChangedFilesBaseline,
+  toolFileStart: ToolFileStart,
 ): ChangedFilesBaseline {
   return {
+    toolFileStart,
     head: persisted.head,
     fingerprints: new Map(Object.entries(persisted.fingerprints)),
     ...(persisted.runStartChangedFiles !== undefined && {
@@ -85,10 +94,15 @@ async function captureHead(projectDir: string): Promise<string | null> {
 async function candidateChangedFiles(
   projectDir: string,
   head: string | null,
+  start: ToolFileStart,
   ignoreProjectDir?: string,
 ): Promise<string[]> {
   if (!existsSync(join(projectDir, '.git'))) {
-    return listWorkspaceEntries(projectDir, { ignoreProjectDir });
+    return withoutGeneratedToolState(
+      projectDir,
+      await listWorkspaceEntries(projectDir, { ignoreProjectDir }),
+      start,
+    );
   }
   const base = await resolveRunStartBase({ projectDir, head });
   const working = userVisibleChangedFiles(await getCurrentChangedFiles(projectDir));
@@ -96,13 +110,22 @@ async function candidateChangedFiles(
     base.kind === 'working-tree-only'
       ? []
       : userVisibleChangedFiles(await getCommittedFilesSince(projectDir, base.ref));
-  return [...new Set([...working, ...committed])].sort();
+  return withoutGeneratedToolState(
+    projectDir,
+    [...new Set([...working, ...committed])].sort(),
+    start,
+  );
 }
 
-async function fingerprintChangedFile(projectDir: string, file: string): Promise<string> {
+async function fingerprintChangedFile(
+  projectDir: string,
+  file: string,
+  start: ToolFileStart,
+): Promise<string> {
   assertPathConfined(file, projectDir);
   const filePath = resolve(projectDir, file);
   try {
+    if (await isGeneratedToolFile(projectDir, file, start)) return 'missing';
     const stat = lstatSync(filePath);
     if (stat.isSymbolicLink()) {
       // A symlink that stays inside the project is fingerprinted by its target;
@@ -121,9 +144,12 @@ async function fingerprintChangedFile(projectDir: string, file: string): Promise
 export async function fingerprintFiles(
   projectDir: string,
   files: string[],
+  start: ToolFileStart,
 ): Promise<Map<string, string>> {
   const entries = await Promise.all(
-    files.map(async (file) => [file, await fingerprintChangedFile(projectDir, file)] as const),
+    files.map(
+      async (file) => [file, await fingerprintChangedFile(projectDir, file, start)] as const,
+    ),
   );
   return new Map(entries);
 }
@@ -132,19 +158,21 @@ export async function captureChangedFilesBaseline(
   projectDir: string,
   files?: string[],
   ignoreProjectDir?: string,
+  toolFileStart = captureToolFileStart(projectDir),
 ): Promise<ChangedFilesBaseline> {
   const head = await captureHead(projectDir);
   const changedFiles =
     files !== undefined
       ? userVisibleChangedFiles(files)
-      : await candidateChangedFiles(projectDir, head, ignoreProjectDir);
+      : await candidateChangedFiles(projectDir, head, toolFileStart, ignoreProjectDir);
   // Isolation's own .gitignore lines are not a change the run started with.
   const bookkeepingOnly =
     changedFiles.includes('.gitignore') &&
     (await gitignoreDiffersOnlyBySplitbriefBookkeeping(projectDir));
   return {
     head,
-    fingerprints: await fingerprintFiles(projectDir, changedFiles),
+    toolFileStart,
+    fingerprints: await fingerprintFiles(projectDir, changedFiles, toolFileStart),
     runStartChangedFiles: new Set(
       bookkeepingOnly ? changedFiles.filter((file) => file !== '.gitignore') : changedFiles,
     ),
@@ -159,9 +187,14 @@ export async function changedFilesSinceBaseline(
   baseline: ChangedFilesBaseline,
   ignoreProjectDir?: string,
 ): Promise<string[]> {
-  const candidates = await candidateChangedFiles(projectDir, baseline.head, ignoreProjectDir);
+  const candidates = await candidateChangedFiles(
+    projectDir,
+    baseline.head,
+    baseline.toolFileStart,
+    ignoreProjectDir,
+  );
   const files = [...new Set([...candidates, ...baseline.fingerprints.keys()])].sort();
-  const current = await fingerprintFiles(projectDir, files);
+  const current = await fingerprintFiles(projectDir, files, baseline.toolFileStart);
   return files.filter(
     (file) =>
       baseline.fingerprints.get(file) !== current.get(file) &&
@@ -178,12 +211,13 @@ export async function refreshChangedFilesBaseline(opts: {
   const candidates = await candidateChangedFiles(
     opts.projectDir,
     opts.baseline.head,
+    opts.baseline.toolFileStart,
     opts.ignoreProjectDir,
   );
   const files = [
     ...new Set([...candidates, ...opts.baseline.fingerprints.keys(), ...opts.absorbedFiles]),
   ].sort();
-  const current = await fingerprintFiles(opts.projectDir, files);
+  const current = await fingerprintFiles(opts.projectDir, files, opts.baseline.toolFileStart);
   const next = new Map<string, string>();
 
   for (const file of files) {
@@ -197,6 +231,7 @@ export async function refreshChangedFilesBaseline(opts: {
   }
 
   return {
+    toolFileStart: opts.baseline.toolFileStart,
     head: opts.baseline.head,
     fingerprints: next,
     ...(opts.baseline.runStartChangedFiles !== undefined && {
@@ -220,7 +255,7 @@ export async function inferTaskOwnChangedFiles(
   const patterns = taskDeclaredPatterns(task);
   const changedFiles =
     snapshot === undefined
-      ? await candidateChangedFiles(codeDir, head)
-      : await getChangedFilesSinceSnapshot(codeDir, snapshot);
+      ? await candidateChangedFiles(codeDir, head, ref)
+      : await getChangedFilesSinceSnapshot(codeDir, snapshot, ref);
   return changedFiles.filter((file) => recorded.has(file) || isInDeclaredSet(file, patterns));
 }

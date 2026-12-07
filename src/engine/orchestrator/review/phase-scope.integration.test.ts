@@ -93,7 +93,7 @@ async function completeTask(
     workspaceDir: p.projectDir,
     task,
     since: taskStartSnapshot,
-    files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot),
+    files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot, p.ref),
   });
   // A passed task leaves its evidence ledger, which the review packet requires.
   writeEvidenceLedger(p.ref, loadOrCreateLedger({ ref: p.ref, state: makeImplState([task]) }));
@@ -397,7 +397,7 @@ describe('final review task completion provenance', () => {
         workspaceDir: p.projectDir,
         task: p.task,
         since: taskStartSnapshot,
-        files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot),
+        files: await getChangedFilesSinceSnapshot(p.projectDir, taskStartSnapshot, p.ref),
       });
     };
     await capture(() => chmodSync(join(p.projectDir, file), 0o755));

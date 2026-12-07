@@ -1,3 +1,5 @@
+import type { ToolFileStart } from '../runners/internal-state.js';
+import { generatedToolStatePaths } from '../runners/internal-state.js';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
@@ -8,11 +10,12 @@ import { hasErrnoCode } from '../../utils/errno.js';
 import { INTERNAL_SKIP_DIRS } from '../../core/paths.js';
 
 export type WorkspaceEntryOptions = {
+  toolFileStart: ToolFileStart;
   ignoreProjectDir?: string | null | undefined;
   trackedHead?: string | undefined;
 };
 
-export type CollectTrackedFilesOptions = WorkspaceEntryOptions & {
+export type CollectTrackedFilesOptions = Omit<WorkspaceEntryOptions, 'toolFileStart'> & {
   onExcluded?: (path: string, reason: 'ignored' | 'unsupported') => void;
   prepareDirectory?: (path: string) => Promise<void>;
 };
@@ -182,6 +185,9 @@ export async function listWorkspaceChangePaths(
       throw cause;
     });
     if (stat?.isFile() || stat?.isSymbolicLink()) ignored.add(path);
+  }
+  for (const path of await generatedToolStatePaths(dir, files, options.toolFileStart)) {
+    files.delete(path);
   }
   return { files, ignored };
 }

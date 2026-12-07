@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { setupGitSessionProject } from '#testing/helpers/git-session.js';
@@ -12,6 +12,7 @@ import {
   captureChangedFilesBaseline,
   serializeChangedFilesBaseline,
 } from '../changed-files-baseline.js';
+import { createSnapshot } from '../../snapshots/create.js';
 import { recordCheckRuns } from './record-checks.js';
 import { recordLocalTaskEvidence } from './task.js';
 
@@ -142,6 +143,42 @@ describe('recordCheckRuns', () => {
     expect(updated?.tasks[0]).toEqual({ ...ledger.tasks[0], checks });
     expect(updated?.validationSummary).toEqual(ledger.validationSummary);
   });
+
+  it.each(['generated', 'nonempty', 'tracked', 'base-present'])(
+    'records the candidate of a named %s profile after deletion',
+    async (kind) => {
+      const profile = '.commandcode/taste/taste.md';
+      const ref = setupGitSessionProject({
+        prefix: 'profile-candidate',
+        sessionId: 'review',
+        files: kind === 'tracked' ? { [profile]: '' } : {},
+      });
+      dirs.push(ref.projectDir);
+      const file = join(ref.projectDir, profile);
+      mkdirSync(dirname(file), { recursive: true });
+      if (kind === 'tracked') unlinkSync(file);
+      if (kind === 'base-present') writeFileSync(file, '');
+      await createSnapshot({ ...ref, phase: 'manual', name: 'run-baseline' });
+      if (existsSync(file)) unlinkSync(file);
+      const baseline = await captureChangedFilesBaseline(ref.projectDir, [profile], undefined, ref);
+      const state = makeImplState([], {
+        changedFilesBaseline: serializeChangedFilesBaseline(baseline),
+      });
+      const record = () =>
+        recordCheckRuns({
+          ...ref,
+          workspaceDir: ref.projectDir,
+          state,
+          runs: [{ checkId: 'V1', status: 'pass', output: 'ok' }],
+        });
+      await record();
+      writeFileSync(file, kind === 'nonempty' ? 'Project preference' : '');
+      await record();
+      const ids = readEvidenceLedger(ref)?.verifyChecks?.map((check) => check.workspaceSnapshotId);
+      expect(ids).toEqual([expect.any(String), expect.any(String)]);
+      expect(ids?.[0] === ids?.[1]).toBe(kind === 'generated');
+    },
+  );
 
   it('gives two recordings around a workspace change different candidate ids', async () => {
     const { projectDir, sessionId, task, state } = await setup('record-checks');

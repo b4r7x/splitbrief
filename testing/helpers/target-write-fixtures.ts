@@ -170,7 +170,10 @@ export async function runTargetWriteRetry(opts: {
       acquire: async () => ({
         ...opts.workspace,
         changedFiles: () =>
-          getChangedFilesSinceSnapshot(opts.workspace.projectDir, opts.workspace.snapshot),
+          getChangedFilesSinceSnapshot(opts.workspace.projectDir, opts.workspace.snapshot, {
+            projectDir: opts.projectDir,
+            sessionId: TARGET_WRITE_SESSION_ID,
+          }),
         revert: () => Promise.reject(new Error('a target-write retry reverts nothing')),
         discard: () => Promise.reject(new Error('a target-write retry denies nothing')),
       }),

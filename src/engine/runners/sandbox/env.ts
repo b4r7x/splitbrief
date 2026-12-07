@@ -27,9 +27,13 @@ export function bindCheckoutSandbox(scope: ProcessScope, ref: SessionRef): () =>
   };
 }
 
-export function checkoutSandboxRef(projectDir: string): SessionRef | undefined {
+export function currentSandboxSession(): SessionRef | undefined {
   const scope = currentProcessScope();
-  const ref = scope === undefined ? undefined : checkoutSandboxes.get(scope);
+  return scope === undefined ? undefined : checkoutSandboxes.get(scope);
+}
+
+export function checkoutSandboxRef(projectDir: string): SessionRef | undefined {
+  const ref = currentSandboxSession();
   return ref?.projectDir === projectDir ? ref : undefined;
 }
 

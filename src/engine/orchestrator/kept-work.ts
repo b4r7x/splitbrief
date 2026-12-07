@@ -1,3 +1,4 @@
+import type { ToolFileStart } from '../runners/internal-state.js';
 import { isInDeclaredSet, taskDeclaredPatterns } from '../../core/scope/declared-set.js';
 import type { StepRef } from '../../core/schemas/run-step.js';
 import type { Task } from '../../core/schemas/task.js';
@@ -27,10 +28,11 @@ export async function changedDeclaredFiles(
   codeDir: string,
   task: Task,
   taskStartSnapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
 ): Promise<string[] | undefined> {
   try {
     const patterns = taskDeclaredPatterns(task);
-    const changed = (await getChangedFilesSinceSnapshot(codeDir, taskStartSnapshot)).filter(
+    const changed = (await getChangedFilesSinceSnapshot(codeDir, taskStartSnapshot, start)).filter(
       (file) => isInDeclaredSet(file, patterns),
     );
     return orderChangedFiles(changed, task.suggestedFiles);
@@ -48,9 +50,10 @@ export async function changedDeclaredFiles(
 export async function briefKeptFiles(
   codeDir: string,
   taskStartSnapshot: ChangedFilesSnapshot,
+  start: ToolFileStart,
 ): Promise<string[] | undefined> {
   try {
-    return await restorableFiles(codeDir, taskStartSnapshot);
+    return await restorableFiles(codeDir, taskStartSnapshot, start);
   } catch {
     return undefined;
   }
@@ -94,12 +97,14 @@ export async function keptAtAttemptStart(
   codeDir: string,
   brief: AttemptBrief,
   attemptSnapshot: ChangedFilesSnapshot | undefined,
+  start: ToolFileStart,
 ): Promise<{ kept: number; afterPutBack: number } | undefined> {
   try {
     const starts = briefStarts(brief);
     const restorable = await restorableFilesSince(
       codeDir,
       attemptSnapshot === undefined ? starts : [...starts, attemptSnapshot],
+      start,
     );
     const writes = restorable.slice(0, starts.length);
     const restored = restorable.slice(starts.length).flatMap(({ files }) => files);
@@ -135,6 +140,7 @@ export async function keptBriefFiles(
   codeDir: string,
   state: WorkflowState,
   step: StepRef,
+  start: ToolFileStart,
 ): Promise<string[]> {
   if (step.kind !== 'brief') return [];
   const task = state.tasks[state.currentTaskIndex];
@@ -144,6 +150,7 @@ export async function keptBriefFiles(
     const writes = await restorableFilesSince(
       codeDir,
       briefStarts(attemptBrief(state, task, taskStart)),
+      start,
     );
     const kept = [...new Set(writes.flatMap(({ files }) => files))];
     return orderChangedFiles(kept, task.suggestedFiles);

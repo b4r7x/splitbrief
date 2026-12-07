@@ -91,6 +91,7 @@ export async function validateAndCommitRetry(
     preApprovedChangedFiles: await getChangedFilesSinceSnapshot(
       ctx.workspaceDir,
       ctx.taskStartSnapshot,
+      ctx,
     ),
     attemptSnapshot,
   });

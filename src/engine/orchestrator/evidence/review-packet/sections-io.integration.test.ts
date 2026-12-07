@@ -64,6 +64,7 @@ it('reviews the staged workspace against its saved base while the original check
   writeFileSync(join(projectDir, 'unrelated.txt'), 'another session\n');
 
   const universe = await resolveRunUniverse({
+    toolFileStart: ref,
     workspaceDir,
     baseline: { head: null, runStartChangedFiles: [] },
     runBase: { ...ref, snapshotId: manifest.id, head: runStartHead },
@@ -81,6 +82,7 @@ describe('resolveChangedFiles', () => {
     const missing: string[] = [];
 
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: driftWith(['src/b.ts', 'src/a.ts', 'src/a.ts']),
@@ -97,6 +99,7 @@ describe('resolveChangedFiles', () => {
     const missing: string[] = [];
 
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -118,6 +121,7 @@ describe('resolveChangedFiles', () => {
 
     const missing: string[] = [];
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -141,6 +145,7 @@ describe('resolveChangedFiles', () => {
 
     const missing: string[] = [];
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -162,6 +167,7 @@ describe('resolveChangedFiles', () => {
 
     const missing: string[] = [];
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -190,6 +196,7 @@ describe('resolveChangedFiles', () => {
 
     const missing: string[] = [];
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -211,6 +218,7 @@ describe('resolveChangedFiles', () => {
 
     const missing: string[] = [];
     const files = await resolveChangedFiles({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       runBase: undefined,
       drift: null,
@@ -230,6 +238,7 @@ describe('resolveChangedFiles', () => {
     const git = recordGitLaunches();
     try {
       const files = await resolveChangedFiles({
+        toolFileStart: new Set<string>(),
         workspaceDir: projectDir,
         runBase: undefined,
         drift: null,
@@ -254,6 +263,7 @@ describe('resolveRunUniverse', () => {
     const git = recordGitLaunches();
     try {
       const universe = await resolveRunUniverse({
+        toolFileStart: new Set<string>(),
         workspaceDir: projectDir,
         baseline: { head: runStartHead },
         runBase: undefined,
@@ -274,6 +284,7 @@ describe('resolveRunUniverse', () => {
     const baseline = { head: runStartHead, runStartChangedFiles: [] };
 
     const untouched = await resolveRunUniverse({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       baseline,
       runBase: undefined,
@@ -285,6 +296,7 @@ describe('resolveRunUniverse', () => {
 
     writeFileSync(join(projectDir, '.gitignore'), `${committed}.splitbrief/\n.trees/\ndist/\n`);
     const changed = await resolveRunUniverse({
+      toolFileStart: new Set<string>(),
       workspaceDir: projectDir,
       baseline,
       runBase: undefined,
@@ -321,7 +333,12 @@ describe('resolveRunUniverse on a checkout changed before the run', () => {
     writeFileSync(join(projectDir, 'run.txt'), 'RUN_FILE\n');
     rmSync(join(projectDir, 'user-script.mjs'));
 
-    const universe = await resolveRunUniverse({ workspaceDir: projectDir, baseline, runBase });
+    const universe = await resolveRunUniverse({
+      toolFileStart: runBase,
+      workspaceDir: projectDir,
+      baseline,
+      runBase,
+    });
 
     expect(universe.changedFiles).toEqual(['run.txt', 'shared.txt', 'user-script.mjs']);
     expect(universe.preRunFiles).toEqual([
@@ -342,7 +359,12 @@ describe('resolveRunUniverse on a checkout changed before the run', () => {
     const { projectDir, runBase, baseline } = await dirtyRun();
     writeFileSync(join(projectDir, 'latin.txt'), Buffer.from('caf\xe9\nRUN\n', 'latin1'));
 
-    const universe = await resolveRunUniverse({ workspaceDir: projectDir, baseline, runBase });
+    const universe = await resolveRunUniverse({
+      toolFileStart: runBase,
+      workspaceDir: projectDir,
+      baseline,
+      runBase,
+    });
 
     expect(universe.changedFiles).toEqual(['latin.txt']);
     expect(universe.fullDiff).toContain('+RUN');
@@ -352,7 +374,12 @@ describe('resolveRunUniverse on a checkout changed before the run', () => {
   it('refuses to guess when the run recorded no run base for its pre-run files', async () => {
     const { projectDir, baseline } = await dirtyRun();
     await expect(
-      resolveRunUniverse({ workspaceDir: projectDir, baseline, runBase: undefined }),
+      resolveRunUniverse({
+        toolFileStart: new Set<string>(),
+        workspaceDir: projectDir,
+        baseline,
+        runBase: undefined,
+      }),
     ).rejects.toThrow('no run base to compare them with');
   });
 });

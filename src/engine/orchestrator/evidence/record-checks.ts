@@ -30,7 +30,12 @@ export async function currentCandidateId(
 ): Promise<string> {
   const changed = await changedFilesSinceBaseline(workspaceDir, baseline, ignoreProjectDir);
   const files = [...new Set([...baseline.fingerprints.keys(), ...changed])];
-  const captured = await captureChangedFilesBaseline(workspaceDir, files);
+  const captured = await captureChangedFilesBaseline(
+    workspaceDir,
+    files,
+    ignoreProjectDir,
+    baseline.toolFileStart,
+  );
   const pairs = [...captured.fingerprints.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([path, hash]) => `${path}:${hash}`);
@@ -58,7 +63,7 @@ export async function recordCheckRuns(input: RecordCheckRunsInput): Promise<void
     if (baseline !== undefined) {
       workspaceSnapshotId = await currentCandidateId(
         input.workspaceDir,
-        deserializeChangedFilesBaseline(baseline),
+        deserializeChangedFilesBaseline(baseline, input),
         workspaceSnapshotIgnoreDir(input.projectDir, input.state.workspace),
       );
     }

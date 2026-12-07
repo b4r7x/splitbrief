@@ -113,7 +113,7 @@ export async function parkStep(
   },
 ): Promise<{ state: WorkflowState; kept: string[] }> {
   const { step, source, cut } = interrupt;
-  const kept = await keptBriefFiles(scope.codeDir, state, step);
+  const kept = await keptBriefFiles(scope.codeDir, state, step, scope);
   const next = transitionAndSave(scope, state, {
     type: 'INTERRUPT_STEP',
     ...interrupt,

@@ -60,11 +60,12 @@ export async function runTaskLoop(opts: RunTaskLoopOptions): Promise<TaskLoopRes
   }
   let changedFilesBaseline: ChangedFilesBaseline =
     state.changedFilesBaseline !== undefined
-      ? deserializeChangedFilesBaseline(state.changedFilesBaseline)
+      ? deserializeChangedFilesBaseline(state.changedFilesBaseline, ref)
       : await captureChangedFilesBaseline(
           wctx.workspaceDir,
           undefined,
           workspaceSnapshotIgnoreDir(wctx.projectDir, state.workspace),
+          ref,
         );
   const unreadableFiles = unreadableChangedFiles(changedFilesBaseline);
   if (unreadableFiles.length > 0) {

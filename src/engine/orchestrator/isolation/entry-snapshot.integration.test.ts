@@ -65,7 +65,7 @@ describe('entry snapshots of a directory git does not describe', () => {
     writeFileSync(join(dir, 'src', 'new.ts'), 'export {};\n');
     chmodSync(join(dir, 'run.sh'), 0o644);
 
-    const changed = await getChangedFilesSinceSnapshot(dir, snapshot);
+    const changed = await getChangedFilesSinceSnapshot(dir, snapshot, ref);
     expect(changed).toEqual(['run.sh', 'src/a.ts', 'src/bin.dat', 'src/new.ts']);
 
     await restoreWorkspaceFiles({
@@ -79,7 +79,7 @@ describe('entry snapshots of a directory git does not describe', () => {
     expect(readFileSync(join(dir, 'src', 'bin.dat'))).toEqual(BINARY);
     expect(existsSync(join(dir, 'src', 'new.ts'))).toBe(false);
     expect(statSync(join(dir, 'run.sh')).mode & 0o777).toBe(0o755);
-    expect(await getChangedFilesSinceSnapshot(dir, snapshot)).toEqual([]);
+    expect(await getChangedFilesSinceSnapshot(dir, snapshot, ref)).toEqual([]);
   });
 
   it('stores each content once, so a second snapshot of the same tree adds nothing', async () => {

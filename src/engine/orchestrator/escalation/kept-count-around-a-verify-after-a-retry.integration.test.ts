@@ -125,7 +125,7 @@ async function verifyAfterARetry(): Promise<Windows> {
     const saved = loadState(ref);
     return saved === null
       ? []
-      : keptBriefFiles(projectDir, saved, { kind: 'brief', taskId: task.id, attempt: 3 });
+      : keptBriefFiles(projectDir, saved, { kind: 'brief', taskId: task.id, attempt: 3 }, ref);
   };
   let nextConsult: string[] | undefined;
   let nextRetryGate: Window | undefined;

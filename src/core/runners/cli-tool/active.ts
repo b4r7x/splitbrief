@@ -222,7 +222,7 @@ export const ACTIVE_CLI_TOOL_DECLARATIONS = Object.freeze({
       }),
     ]),
     sandbox: rolePolicy({ planner: 'none', implementer: 'none' }),
-    internalStatePaths: [],
+    internalStatePaths: [{ newEmptyFile: '.commandcode/taste/taste.md' }],
     compatibility: compatibility({
       installUrl: 'https://commandcode.ai/',
       testedVersion: '1.39.2',

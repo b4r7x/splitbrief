@@ -142,11 +142,16 @@ async function runCell(row: Row, mode: Mode) {
     if (codeDir === undefined) throw new Error('the worktree run opened no workspace');
     read = {
       shown,
-      stays: await keptBriefFiles(codeDir, state, {
-        kind: 'brief',
-        taskId: BRIEF.id,
-        attempt: state.attempt,
-      }),
+      stays: await keptBriefFiles(
+        codeDir,
+        state,
+        {
+          kind: 'brief',
+          taskId: BRIEF.id,
+          attempt: state.attempt,
+        },
+        ref,
+      ),
     };
     controller.abort();
     throw abortError(controller.signal);
