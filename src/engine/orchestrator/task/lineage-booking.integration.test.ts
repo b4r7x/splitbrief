@@ -24,11 +24,16 @@ import type { ReviewAnswer } from '../../../core/schemas/review/verdict.js';
 import type { TypedCallContext } from '../../planners/types.js';
 import type { EngineEvent } from '../../events/types.js';
 import type { TypedSchemaInput } from '../../runners/typed-output.js';
-import { type Check, taskId } from '../../../core/schemas/task.js';
+import { type Check, type Task, taskId } from '../../../core/schemas/task.js';
 import type { ImplementerOptions, RetryOptions } from '../../implementers/types.js';
 import { processError } from '../../../lib/process/errors.js';
 import * as commandRunner from '../../../lib/process/spawn/run-command.js';
-import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
+import { captureChangedFilesBaseline } from '../changed-files-baseline.js';
+import { transition } from '../../../core/state/machine.js';
+import { captureWorkspaceSnapshot } from '../isolation/entry-snapshot.js';
+import { loadOrCreateLedger } from '../evidence/ledger.js';
+import { withAttemptRestoreScope } from './restore-scope.js';
+import { readEvidenceLedger, writeEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
 import { readReviewChanges } from '../../../core/evidence/review-changes.js';
 import { sessionDir } from '../../../core/paths.js';
 import { loadState } from '../../../core/state/persistence.js';
@@ -36,6 +41,8 @@ import { saveState } from '#testing/helpers/state-ops.js';
 import { applyRecoveryAction } from '../recovery/actions/apply.js';
 import { endRun } from '../run/end.js';
 import { buildSummary } from '../summary/build.js';
+import { acceptLocalAttempt } from './commit.js';
+import { finishTask, withBaseline } from './finish.js';
 import { runTaskLoop } from './loop.js';
 import type { HooksConfig } from '../../../core/schemas/hooks.js';
 import { markHooksConfigTrusted } from '../../../core/hooks/trust.js';
@@ -123,6 +130,149 @@ function touchedSection(prompt: string): string {
   return section.split('\n## ')[0] ?? '';
 }
 
+function withReview(
+  consultCall: ReturnType<typeof consultCallAnswering>,
+  review?: (prompt: string) => ReviewAnswer | undefined,
+) {
+  return vi.fn((ctx: TypedCallContext) => {
+    const call = consultCall(ctx);
+    return {
+      ...call,
+      invoke: async (input: { prompt: string; schema?: TypedSchemaInput | undefined }) => {
+        const verdict = input.schema?.name === 'review_answer' ? review?.(input.prompt) : undefined;
+        if (verdict === undefined) return call.invoke(input);
+        return makeRunnerCallResult({
+          status: 'completed',
+          text: JSON.stringify(verdict),
+        });
+      },
+    };
+  });
+}
+
+function writeFirstAttempt(dir: string, extraFiles: readonly string[] = []) {
+  write(dir, 'src/a.ts', 'export const a = 1;\n');
+  write(dir, 'gen/x.txt', 'generated\n');
+  for (const file of extraFiles) write(dir, file, 'pre-split\n');
+}
+
+async function runSplitChildren(opts: {
+  first: Task['suggestedFiles'];
+  preSplitFiles?: string[];
+  secondChecks?: Check[];
+  build: (call: Pick<ImplementerOptions, 'projectDir' | 'task'>) => void;
+  review?: (prompt: string) => ReviewAnswer | undefined;
+}) {
+  const ref = setupProject();
+  const { bus } = makeBusRecorder();
+  const parent = makeTask({
+    id: 'T001',
+    suggestedFiles: ['src/a.ts', 'src/b.ts'],
+    status: 'in_progress',
+  });
+  const start = await captureWorkspaceSnapshot(ref.projectDir, ref);
+  const dispatched = transition(
+    makeImplState([parent], {
+      changedFilesBaseline: { head: start.head, fingerprints: {}, activeTaskSnapshot: start },
+    }),
+    { type: 'RECORD_DISPATCH', taskId: parent.id },
+  );
+  writeEvidenceLedger(ref, loadOrCreateLedger({ ref, state: dispatched }));
+  const recordWrites = (writes: () => void) =>
+    withAttemptRestoreScope({
+      ref,
+      dir: ref.projectDir,
+      taskStartSnapshot: null,
+      run: async () => writes(),
+    });
+  await recordWrites(() => {
+    writeFirstAttempt(ref.projectDir, opts.preSplitFiles);
+    write(ref.projectDir, 'src/retry.ts', 'export const retry = 1;\n');
+  });
+  const children = transition(dispatched, {
+    type: 'INSERT_TASKS',
+    parentId: parent.id,
+    tasks: [
+      makeTask({ id: 'T002', suggestedFiles: opts.first, criteria: [], checks: [] }),
+      makeTask({
+        id: 'T003',
+        suggestedFiles: ['src/b.ts'],
+        dependsOn: ['T002'],
+        criteria: [],
+        checks: opts.secondChecks ?? [],
+      }),
+    ],
+  });
+  const build = async (call: ImplementerOptions | RetryOptions) => {
+    opts.build(call);
+    return { success: true, output: 'implemented' };
+  };
+  const planner = makePlanner({
+    typedCall: withReview(
+      consultCallAnswering(() => {
+        throw new Error('The planner process stopped unexpectedly.');
+      }),
+      opts.review,
+    ),
+  });
+  const wctx = makeWctx({
+    ...ref,
+    bus,
+    planner,
+    config: makeNoValidationConfig({ workflow: { isolation: 'none', review: 'task' } }),
+    implementer: makeImplementer({ implement: vi.fn(build), retry: vi.fn(build) }),
+  });
+  let baseline = await captureChangedFilesBaseline(ref.projectDir);
+  baseline.runStartChangedFiles = new Set();
+  let state = withBaseline(children, baseline);
+  // Book each passing brief. The task loop drives the failing check through its real halt.
+  while (state.currentTaskIndex < state.tasks.length) {
+    const index = state.currentTaskIndex;
+    const task = state.tasks[index];
+    if (task === undefined) throw new Error('Missing split brief');
+    if (task.id === 'T003' && opts.secondChecks !== undefined) break;
+    const taskStartSnapshot = await captureWorkspaceSnapshot(ref.projectDir, ref);
+    const started = transition(state, { type: 'START_TASK', taskId: task.id });
+    await recordWrites(() => opts.build({ task, projectDir: ref.projectDir }));
+    const acceptedFiles = new Set<string>();
+    const taskBreakdowns = [...(state.taskBreakdowns ?? [])];
+    const accepted = await acceptLocalAttempt({
+      wctx,
+      task,
+      state: transition(started, { type: 'TASK_SENT' }),
+      taskStartSnapshot,
+      acceptance: { accepted: true },
+      taskChangedFiles: [],
+      applyResult: undefined,
+      taskBreakdowns,
+      setTrackedState: vi.fn(),
+      onTaskAcceptedFiles: (files) => {
+        for (const file of files) acceptedFiles.add(file);
+      },
+    });
+    if (accepted === undefined) throw new Error('Split fixture did not book the brief');
+    const finished = await finishTask({
+      wctx,
+      state: accepted,
+      baseline,
+      taskIndex: index,
+      taskAcceptedFiles: acceptedFiles,
+      taskBreakdowns,
+      setTrackedState: vi.fn(),
+    });
+    if (finished.exit !== undefined) throw new Error('Split brief did not finish its review');
+    state = finished.state;
+    baseline = finished.baseline;
+  }
+  const result = await runTaskLoop({
+    wctx,
+    initialState: state,
+    setTrackedState: vi.fn(),
+    setCurrentTask: vi.fn(),
+  });
+  return { ref, result, bus };
+}
+
 /**
  * T001's first attempt writes `src/a.ts`, a generated `gen/x.txt` and each of `preSplitFiles`.
  * The planner answers the first consult with guidance, so a guided retry that writes
@@ -153,9 +303,7 @@ async function runLineage(opts: {
   const build = async (call: ImplementerOptions | RetryOptions) => {
     if (call.task.id === opts.pauseAfter) pause = true;
     if (consults === 0) {
-      write(call.projectDir, 'src/a.ts', 'export const a = 1;\n');
-      write(call.projectDir, 'gen/x.txt', 'generated\n');
-      for (const file of opts.preSplitFiles ?? []) write(call.projectDir, file, 'pre-split\n');
+      writeFirstAttempt(call.projectDir, opts.preSplitFiles);
     } else if (consults === 1) {
       write(call.projectDir, 'src/retry.ts', 'export const retry = 1;\n');
     } else {
@@ -170,21 +318,7 @@ async function runLineage(opts: {
     if (answer === undefined) throw new Error('The planner process stopped unexpectedly.');
     return answer(failing);
   });
-  const typedCall = vi.fn((ctx: TypedCallContext) => {
-    const call = consultCall(ctx);
-    return {
-      ...call,
-      invoke: async (input: { prompt: string; schema?: TypedSchemaInput | undefined }) => {
-        const verdict =
-          input.schema?.name === 'review_answer' ? opts.review?.(input.prompt) : undefined;
-        if (verdict === undefined) return call.invoke(input);
-        return makeRunnerCallResult({
-          status: 'completed',
-          text: JSON.stringify(verdict),
-        });
-      },
-    };
-  });
+  const typedCall = withReview(consultCall, opts.review);
   const { bus, events } = makeBusRecorder();
   const wctx = makeWctx({
     ...ref,
@@ -439,9 +573,9 @@ describe('the booking of a lineage after a rewrite or a split', () => {
   });
 
   it('keeps a pre-split file the second child names for the second child', async () => {
-    const { ref, result } = await runLineage({
-      answers: [(failing) => split(failing, { first: ['src/a.ts', 'src/c.ts'] })],
-      afterConsult: (_call, opts) => {
+    const { ref, result } = await runSplitChildren({
+      first: ['src/a.ts', 'src/c.ts'],
+      build: (opts) => {
         if (opts.task.id === 'T002') write(opts.projectDir, 'src/c.ts', 'export const c = 1;\n');
       },
       preSplitFiles: ['src/b.ts'],
@@ -454,9 +588,9 @@ describe('the booking of a lineage after a rewrite or a split', () => {
 
   it('leaves a fix brief that runs between split children to its own booking', async () => {
     let reviews = 0;
-    const { ref, result } = await runLineage({
-      answers: [split],
-      afterConsult: (_call, opts) => {
+    const { ref, result } = await runSplitChildren({
+      first: ['src/a.ts'],
+      build: (opts) => {
         if (opts.task.fix !== undefined)
           write(opts.projectDir, 'src/c.ts', 'export const c = 1;\n');
         if (opts.task.id === 'T002') write(opts.projectDir, 'src/a.ts', 'export const a = 2;\n');
@@ -522,15 +656,12 @@ describe('the booking of a lineage after a rewrite or a split', () => {
   });
 
   it('leaves the first child the owner of its pre-split file when the user ends the run inside the second child', async () => {
-    let check = { value: false };
-    const { ref, result, bus } = await runLineage({
-      answers: [
-        (failing) => {
-          check = failing;
-          return split(failing, { first: ['src/a.ts', 'src/c.ts'], secondChecks: [CHECK] });
-        },
-      ],
-      afterConsult: (_call, opts) => {
+    const check = { value: false };
+    scriptedCheck(check);
+    const { ref, result, bus } = await runSplitChildren({
+      first: ['src/a.ts', 'src/c.ts'],
+      secondChecks: [CHECK],
+      build: (opts) => {
         if (opts.task.id === 'T002') write(opts.projectDir, 'src/c.ts', 'export const c = 1;\n');
         if (opts.task.id === 'T003') {
           check.value = true;

@@ -224,10 +224,15 @@ const sweepHalts = [
 
 const sweepWidths = [...Array.from({ length: 31 }, (_, index) => 40 + index), 80, 100, 120, 160];
 
-it.each(sweepHalts.flatMap((halt) => sweepWidths.map((cols) => ({ ...halt, cols }))))(
-  'sweeps recovery panel marks, selection and row use on every reachable page of the $name halt at $cols columns',
-  async ({ name, issue, actionCount, cols }) => {
-    const heights = Array.from({ length: 13 }, (_, index) => index + 6);
+const sweepHeights = Array.from({ length: 13 }, (_, index) => index + 6);
+
+it.each(
+  sweepHalts.flatMap((halt) =>
+    sweepWidths.flatMap((cols) => sweepHeights.map((rows) => ({ ...halt, cols, rows }))),
+  ),
+)(
+  'sweeps recovery panel marks, selection and row use on every reachable page of the $name halt at $cols columns and $rows rows',
+  async ({ name, issue, actionCount, cols, rows }) => {
     const counts = { ...ZERO };
     const examples = new Map<string, string>();
     let states = 0;
@@ -261,276 +266,271 @@ it.each(sweepHalts.flatMap((halt) => sweepWidths.map((cols) => ({ ...halt, cols 
         ),
       )
       .map((row) => summaryText(row).trim());
-    for (const rows of heights) {
-      for (const draft of [false, true]) {
-        const boxRows = clampWorkflowPromptRows({
-          rows,
-          inputRows: draft ? 4 : 3,
-          feedbackRows: 0,
-          promptRows: getRecoveryPromptRows(issue, cols),
-        });
-        if (boxRows === 0) continue;
-        const queue: Position[] = [];
-        const seen = new Set<string>();
-        const enqueue = (position: Position) => {
-          const { selected, focused, offset, pageOwner, openedDetails } = position;
-          const key = JSON.stringify([selected, focused, offset, pageOwner, openedDetails]);
-          if (seen.has(key)) return;
-          seen.add(key);
-          queue.push(position);
+    for (const draft of [false, true]) {
+      const boxRows = clampWorkflowPromptRows({
+        rows,
+        inputRows: draft ? 4 : 3,
+        feedbackRows: 0,
+        promptRows: getRecoveryPromptRows(issue, cols),
+      });
+      if (boxRows === 0) continue;
+      const queue: Position[] = [];
+      const seen = new Set<string>();
+      const enqueue = (position: Position) => {
+        const { selected, focused, offset, pageOwner, openedDetails } = position;
+        const key = JSON.stringify([selected, focused, offset, pageOwner, openedDetails]);
+        if (seen.has(key)) return;
+        seen.add(key);
+        queue.push(position);
+      };
+      enqueue({
+        selected: initial,
+        focused: !draft,
+        offset: 0,
+        pageOwner: null,
+        openedDetails: false,
+        path: 'open',
+      });
+
+      for (const position of queue) {
+        const { selected, focused, offset, pageOwner, openedDetails, path } = position;
+        const action = actions[selected];
+        if (action === undefined) throw new Error('The recovery selection has no action');
+        const input = {
+          issue,
+          width,
+          boxRows,
+          actions,
+          selected,
+          focused,
+          offset,
+          pageOwner,
+          reviewNone: false,
+          stepReadsNone: false,
+          commandDraft: false,
+          composerEmpty: !draft,
         };
-        enqueue({
-          selected: initial,
-          focused: !draft,
-          offset: 0,
-          pageOwner: null,
-          openedDetails: false,
-          path: 'open',
-        });
+        const fit = fitRecoveryMenu(input);
+        const frameKey = JSON.stringify([
+          boxRows,
+          selected,
+          focused,
+          fit.framed,
+          fit.divided,
+          fit.inline,
+          fit.summary,
+          fit.legend,
+          fit.actionWindow,
+        ]);
+        let frame = frames.get(frameKey);
+        if (frame === undefined) {
+          frame = painted(fit, width, boxRows, position);
+          frames.set(frameKey, frame);
+          // React drops a finished renderToString root from its schedule only in a
+          // microtask; without this yield every render walks all the earlier roots.
+          await Promise.resolve();
+        }
+        const bodyRows = boxRows - (fit.framed ? 2 : 0) - Number(fit.legend !== undefined);
+        const effectiveOffset = fit.pageOffset;
+        const fullPicked = fullActions.filter((line) => line.row === selected);
+        const picked = frame.items.filter(({ slot }) => slot.item.row === selected);
+        const shownAlone = frame.items.every(({ slot }) => slot.item.row === selected);
+        const selectedRows = shownAlone
+          ? aloneActionLines(actions, selected, innerWidth, bodyRows).length
+          : fullPicked.length;
+        // The rows of the first plan that holds the list mark when the body limit is left out.
+        const rowsWithMark = aloneActionLines(actions, selected, innerWidth, Infinity).length;
+        const words = (item: typeof action) => compact(item.name + (item.description ?? ''));
+        const fullPickPainted =
+          picked.map(({ row }) => actionContent(row)).join('') === words(action);
+        const detailsOnly = frame.items.length === 0 && openedDetails;
+        const summaryCut = compact(frame.content) !== summaryWords;
+        states++;
+        const check = (invariant: Invariant, passed: boolean) => {
+          if (passed) return;
+          counts[invariant]++;
+          const label = `${name} ${cols}×${rows} ${draft ? 'draft' : 'empty'}`;
+          const report = `${invariant} ${label} box ${boxRows} ${action.name} ${focused ? 'menu' : 'correction'} offset ${offset} via ${path}: ${JSON.stringify(frame.body)}`;
+          if (!examples.has(invariant)) examples.set(invariant, report);
+          if (
+            invariant === 'I4' &&
+            cols === 60 &&
+            rows === 9 &&
+            !draft &&
+            name === 'long' &&
+            action.name === 'Skip brief' &&
+            path === 'open pgdn ↓ ↓'
+          )
+            examples.set('F1', report);
+          if (
+            invariant === 'I3' &&
+            cols === 40 &&
+            rows === 12 &&
+            !draft &&
+            name === 'long' &&
+            action.name === 'Decide for me' &&
+            path === 'open ↓'
+          )
+            examples.set('F2', report);
+          if (
+            invariant === 'I7' &&
+            cols === 60 &&
+            rows === 9 &&
+            draft &&
+            name === 'long' &&
+            action.name === 'Skip brief' &&
+            !focused &&
+            offset === 0
+          )
+            examples.set('item 6', report);
+        };
 
-        for (const position of queue) {
-          const { selected, focused, offset, pageOwner, openedDetails, path } = position;
-          const action = actions[selected];
-          if (action === undefined) throw new Error('The recovery selection has no action');
-          const input = {
-            issue,
-            width,
-            boxRows,
-            actions,
-            selected,
-            focused,
-            offset,
-            pageOwner,
-            reviewNone: false,
-            stepReadsNone: false,
-            commandDraft: false,
-            composerEmpty: !draft,
-          };
-          const fit = fitRecoveryMenu(input);
-          const frameKey = JSON.stringify([
-            boxRows,
-            selected,
-            focused,
-            fit.framed,
-            fit.divided,
-            fit.inline,
-            fit.summary,
-            fit.legend,
-            fit.actionWindow,
-          ]);
-          let frame = frames.get(frameKey);
-          if (frame === undefined) {
-            frame = painted(fit, width, boxRows, position);
-            frames.set(frameKey, frame);
-            // React drops a finished renderToString root from its schedule only in a
-            // microtask; without this yield every render walks all the earlier roots.
-            await Promise.resolve();
-          }
-          const bodyRows = boxRows - (fit.framed ? 2 : 0) - Number(fit.legend !== undefined);
-          const effectiveOffset = fit.pageOffset;
-          const fullPicked = fullActions.filter((line) => line.row === selected);
-          const picked = frame.items.filter(({ slot }) => slot.item.row === selected);
-          const shownAlone = frame.items.every(({ slot }) => slot.item.row === selected);
-          const selectedRows = shownAlone
-            ? aloneActionLines(actions, selected, innerWidth, bodyRows).length
-            : fullPicked.length;
-          // The rows of the first plan that holds the list mark when the body limit is left out.
-          const rowsWithMark = aloneActionLines(actions, selected, innerWidth, Infinity).length;
-          const words = (item: typeof action) => compact(item.name + (item.description ?? ''));
-          const fullPickPainted =
-            picked.map(({ row }) => actionContent(row)).join('') === words(action);
-          const detailsOnly = frame.items.length === 0 && openedDetails;
-          const summaryCut = compact(frame.content) !== summaryWords;
-          states++;
-          const check = (invariant: Invariant, passed: boolean) => {
-            if (passed) return;
-            counts[invariant]++;
-            const label = `${name} ${cols}×${rows} ${draft ? 'draft' : 'empty'}`;
-            const report = `${invariant} ${label} box ${boxRows} ${action.name} ${focused ? 'menu' : 'correction'} offset ${offset} via ${path}: ${JSON.stringify(frame.body)}`;
-            if (!examples.has(invariant)) examples.set(invariant, report);
-            if (
-              invariant === 'I4' &&
-              cols === 60 &&
-              rows === 9 &&
-              !draft &&
-              name === 'long' &&
-              action.name === 'Skip brief' &&
-              path === 'open pgdn ↓ ↓'
-            )
-              examples.set('F1', report);
-            if (
-              invariant === 'I3' &&
-              cols === 40 &&
-              rows === 12 &&
-              !draft &&
-              name === 'long' &&
-              action.name === 'Decide for me' &&
-              path === 'open ↓'
-            )
-              examples.set('F2', report);
-            if (
-              invariant === 'I7' &&
-              cols === 60 &&
-              rows === 9 &&
-              draft &&
-              name === 'long' &&
-              action.name === 'Skip brief' &&
-              !focused &&
-              offset === 0
-            )
-              examples.set('item 6', report);
-          };
+        const pageNames: readonly string[] = frame.text.match(/\bpg(?:up|dn)\b/gu) ?? [];
+        const pageTargets = PAGE_KEYS.map(([label, key]) => ({
+          label,
+          named: pageNames.includes(label),
+          next: fit.keys.page?.read('', key),
+        }));
+        const acts = (next: number | null | undefined) =>
+          typeof next === 'number' && next !== effectiveOffset;
+        const pageActs = pageTargets.some(({ next }) => acts(next));
+        const summaryMarked =
+          frame.body.some((row) => /\bpg(?:up|dn)\b/u.test(row)) ||
+          (/\bpg(?:up|dn)\b/u.test(frame.legend) &&
+            frame.body.some((row) => /… (?:\d+ more lines?|saved folder)/u.test(row)));
+        const fillsBody =
+          shownAlone && (rowsWithMark > bodyRows || (fullPickPainted && selectedRows === bodyRows));
+        check(
+          'I1',
+          (!summaryCut ||
+            fillsBody ||
+            (summaryMarked &&
+              pageActs &&
+              pageTargets.every(({ next, named }) => !acts(next) || named))) &&
+            (fit.actionWindow.length === 0 || !frame.markOffCut),
+        );
 
-          const pageNames: readonly string[] = frame.text.match(/\bpg(?:up|dn)\b/gu) ?? [];
-          const pageTargets = PAGE_KEYS.map(([label, key]) => ({
-            label,
-            named: pageNames.includes(label),
-            next: fit.keys.page?.read('', key),
-          }));
-          const acts = (next: number | null | undefined) =>
-            typeof next === 'number' && next !== effectiveOffset;
-          const pageActs = pageTargets.some(({ next }) => acts(next));
-          const summaryMarked =
-            frame.body.some((row) => /\bpg(?:up|dn)\b/u.test(row)) ||
-            (/\bpg(?:up|dn)\b/u.test(frame.legend) &&
-              frame.body.some((row) => /… (?:\d+ more lines?|saved folder)/u.test(row)));
-          const fillsBody =
-            shownAlone &&
-            (rowsWithMark > bodyRows || (fullPickPainted && selectedRows === bodyRows));
-          check(
-            'I1',
-            (!summaryCut ||
-              fillsBody ||
-              (summaryMarked &&
-                pageActs &&
-                pageTargets.every(({ next, named }) => !acts(next) || named))) &&
-              (fit.actionWindow.length === 0 || !frame.markOffCut),
-          );
+        const menuArrows = focused && fit.keys.select.live && actions.length > 1;
+        const menuEnter = focused && fit.keys.confirm.live;
+        const tabActs = fit.keys.tab.owner === (focused ? 'menu' : 'composer');
+        check(
+          'I2',
+          pageTargets.every(({ next, named }) => !named || acts(next)) &&
+            (!frame.legend.includes('↑↓') || menuArrows) &&
+            (!frame.legend.includes('⏎') || (focused ? menuEnter : draft && correctionAvailable)) &&
+            (!/\btab\b/u.test(frame.text) || tabActs),
+        );
 
-          const menuArrows = focused && fit.keys.select.live && actions.length > 1;
-          const menuEnter = focused && fit.keys.confirm.live;
-          const tabActs = fit.keys.tab.owner === (focused ? 'menu' : 'composer');
-          check(
-            'I2',
-            pageTargets.every(({ next, named }) => !named || acts(next)) &&
-              (!frame.legend.includes('↑↓') || menuArrows) &&
-              (!frame.legend.includes('⏎') ||
-                (focused ? menuEnter : draft && correctionAvailable)) &&
-              (!/\btab\b/u.test(frame.text) || tabActs),
-          );
+        const first = frame.items[0]?.slot.item.row ?? selected;
+        const last = frame.items.at(-1)?.slot.item.row ?? selected;
+        check(
+          'I3',
+          frame.listMarks.includes('↑') === (!detailsOnly && first > 0) &&
+            frame.listMarks.includes('↓') === (!detailsOnly && last < actions.length - 1),
+        );
+        const arrows = (selected > 0 ? '↑' : '') + (selected < actions.length - 1 ? '↓' : '');
+        const actionRows = fit.inline
+          ? planListRows([{ ...action, badge: undefined }], {
+              width: width - PAGE_DOWN.length - 1 - (arrows ? 1 + arrows.length : 0),
+              nameColumnLimit: width,
+              end: false,
+            }).length
+          : fullPicked.length;
+        check('I4', detailsOnly || actionRows > bodyRows || fullPickPainted);
 
-          const first = frame.items[0]?.slot.item.row ?? selected;
-          const last = frame.items.at(-1)?.slot.item.row ?? selected;
-          check(
-            'I3',
-            frame.listMarks.includes('↑') === (!detailsOnly && first > 0) &&
-              frame.listMarks.includes('↓') === (!detailsOnly && last < actions.length - 1),
-          );
-          const arrows = (selected > 0 ? '↑' : '') + (selected < actions.length - 1 ? '↓' : '');
-          const actionRows = fit.inline
-            ? planListRows([{ ...action, badge: undefined }], {
-                width: width - PAGE_DOWN.length - 1 - (arrows ? 1 + arrows.length : 0),
-                nameColumnLimit: width,
-                end: false,
-              }).length
-            : fullPicked.length;
-          check('I4', detailsOnly || actionRows > bodyRows || fullPickPainted);
+        const actionsCut = actions.some(
+          (item, index) =>
+            frame.items
+              .filter(({ slot }) => slot.item.row === index)
+              .map(({ row }) => actionContent(row))
+              .join('') !== words(item),
+        );
+        check(
+          'I5',
+          (!summaryCut && !actionsCut) ||
+            (frame.body.length === bodyRows && frame.body.every((row) => row.trim() !== '')),
+        );
+        check(
+          'I6',
+          effectiveOffset !== 0 ||
+            firstQuestion === undefined ||
+            bodyRows - selectedRows < 2 ||
+            (headlines
+              .slice(0, fit.summary.height > headlines.length ? headlines.length : 1)
+              .every((line, index) => frame.body[index]?.includes(line)) &&
+              frame.body.some((row) => {
+                if (row.includes(firstQuestion.trim())) return true;
+                const shown = row.trim().replace(/ {2}….*$/u, '');
+                return (
+                  SUMMARY_MARK.test(row) &&
+                  shown.includes(' ') &&
+                  firstQuestion.trim().startsWith(shown)
+                );
+              })),
+        );
+        check(
+          'I7',
+          actions.every((item, index) => {
+            const paintedRows = frame.items.filter(({ slot }) => slot.item.row === index);
+            const lastRow = paintedRows.at(-1);
+            if (lastRow === undefined) return true;
+            return (
+              paintedRows.every(
+                ({ row, slot }) =>
+                  actionContent(row) === compact(slot.item.name + slot.item.description) ||
+                  MARK_END.test(row),
+              ) &&
+              (paintedRows.map(({ row }) => actionContent(row)).join('') === words(item) ||
+                MARK_END.test(lastRow.row))
+            );
+          }),
+        );
+        check(
+          'I8',
+          !focused ||
+            frame.items.length === 0 ||
+            (menuEnter && (actions.length === 1 || menuArrows)),
+        );
 
-          const actionsCut = actions.some(
-            (item, index) =>
-              frame.items
-                .filter(({ slot }) => slot.item.row === index)
-                .map(({ row }) => actionContent(row))
-                .join('') !== words(item),
-          );
-          check(
-            'I5',
-            (!summaryCut && !actionsCut) ||
-              (frame.body.length === bodyRows && frame.body.every((row) => row.trim() !== '')),
-          );
-          check(
-            'I6',
-            effectiveOffset !== 0 ||
-              firstQuestion === undefined ||
-              bodyRows - selectedRows < 2 ||
-              (headlines
-                .slice(0, fit.summary.height > headlines.length ? headlines.length : 1)
-                .every((line, index) => frame.body[index]?.includes(line)) &&
-                frame.body.some((row) => {
-                  if (row.includes(firstQuestion.trim())) return true;
-                  const shown = row.trim().replace(/ {2}….*$/u, '');
-                  return (
-                    SUMMARY_MARK.test(row) &&
-                    shown.includes(' ') &&
-                    firstQuestion.trim().startsWith(shown)
-                  );
-                })),
-          );
-          check(
-            'I7',
-            actions.every((item, index) => {
-              const paintedRows = frame.items.filter(({ slot }) => slot.item.row === index);
-              const lastRow = paintedRows.at(-1);
-              if (lastRow === undefined) return true;
-              return (
-                paintedRows.every(
-                  ({ row, slot }) =>
-                    actionContent(row) === compact(slot.item.name + slot.item.description) ||
-                    MARK_END.test(row),
-                ) &&
-                (paintedRows.map(({ row }) => actionContent(row)).join('') === words(item) ||
-                  MARK_END.test(lastRow.row))
-              );
-            }),
-          );
-          check(
-            'I8',
-            !focused ||
-              frame.items.length === 0 ||
-              (menuEnter && (actions.length === 1 || menuArrows)),
-          );
-
-          for (const { label, next } of pageTargets) {
-            if (typeof next !== 'number' || next === effectiveOffset) continue;
+        for (const { label, next } of pageTargets) {
+          if (typeof next !== 'number' || next === effectiveOffset) continue;
+          enqueue({
+            ...position,
+            offset: next,
+            pageOwner: next === 0 ? null : fit.detailsPager ? action.action : pageOwner,
+            openedDetails: next > 0 && (openedDetails || (label === 'pgdn' && frame.opensDetails)),
+            path: `${path} ${label}`,
+          });
+        }
+        if (menuArrows) {
+          for (const [dir, label] of [
+            ['down', '↓'],
+            ['up', '↑'],
+          ] as const) {
             enqueue({
               ...position,
-              offset: next,
-              pageOwner: next === 0 ? null : fit.detailsPager ? action.action : pageOwner,
-              openedDetails:
-                next > 0 && (openedDetails || (label === 'pgdn' && frame.opensDetails)),
+              selected: navigateIndex(dir, selected, actions.length),
+              offset: effectiveOffset,
+              pageOwner: null,
+              openedDetails: false,
               path: `${path} ${label}`,
             });
           }
-          if (menuArrows) {
-            for (const [dir, label] of [
-              ['down', '↓'],
-              ['up', '↑'],
-            ] as const) {
-              enqueue({
-                ...position,
-                selected: navigateIndex(dir, selected, actions.length),
-                offset: effectiveOffset,
-                pageOwner: null,
-                openedDetails: false,
-                path: `${path} ${label}`,
-              });
-            }
-          }
-          if (tabActs)
-            enqueue({
-              ...position,
-              offset: effectiveOffset,
-              pageOwner: effectiveOffset > 0 ? pageOwner : null,
-              openedDetails: effectiveOffset > 0 && openedDetails,
-              focused: !focused,
-              path: `${path} Tab`,
-            });
         }
+        if (tabActs)
+          enqueue({
+            ...position,
+            offset: effectiveOffset,
+            pageOwner: effectiveOffset > 0 ? pageOwner : null,
+            openedDetails: effectiveOffset > 0 && openedDetails,
+            focused: !focused,
+            path: `${path} Tab`,
+          });
       }
     }
 
     console.info(
-      `Recovery sweep, ${name} halt, ${cols} columns: ${states} states, ${JSON.stringify(counts)}`,
+      `Recovery sweep, ${name} halt, ${cols} columns and ${rows} rows: ${states} states, ${JSON.stringify(counts)}`,
     );
     expect(
       counts,

@@ -1,6 +1,7 @@
 import { readCliPrompt } from '#testing/helpers/prompt-cli-script.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CliImplementerConfig } from '../../core/schemas/runner/implementer.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -16,8 +17,8 @@ const OPENCODE_STREAM = join(
   import.meta.dirname,
   '../../../testing/fixtures/opencode/stream-json.ndjson',
 );
-// The boundary leaves the temp directories open to every tool, so the skill lives outside them.
-const ARTIFACTS = join(import.meta.dirname, '../../../.test-artifacts');
+// The shim reports this path without opening it. No installed tool owns its top-level directory.
+const skillDir = join('/', `splitbrief-skill-${randomUUID()}`, 'auth');
 
 const opencode: CliImplementerConfig = {
   kind: 'cli',
@@ -30,29 +31,21 @@ let dirs: string[] = [];
 let restorePath: () => void;
 let checkoutDir: string;
 let isolationDir: string;
-let home: string;
-let skillDir: string;
 let shimDir: string;
 
 beforeEach(() => {
   checkoutDir = createTempDir('skill-roots-checkout');
   isolationDir = createTempDir('skill-roots-isolation');
-  mkdirSync(ARTIFACTS, { recursive: true });
-  home = mkdtempSync(join(ARTIFACTS, 'skill-roots-home-'));
   shimDir = createTempDir('skill-roots-shim');
   dirs = [checkoutDir, isolationDir, shimDir];
   createTestGitRepo(checkoutDir);
   createTestGitRepo(isolationDir);
-  skillDir = join(home, '.claude', 'skills', 'auth');
-  mkdirSync(join(skillDir, 'references'), { recursive: true });
-  writeFileSync(join(skillDir, 'references', 'api.md'), '# api\n');
   restorePath = prependPath(shimDir);
 });
 
 afterEach(() => {
   restorePath();
   for (const dir of dirs) cleanupTempDir(dir);
-  rmSync(home, { recursive: true, force: true });
 });
 
 /** An opencode build that announces one shell call, then writes the brief's file and completes. */
@@ -122,7 +115,14 @@ async function implement(
 
 describe("createCliImplementer — the run's attached skills", { timeout: 30_000 }, () => {
   it('lets the implementer read a listed reference of an attached skill', async () => {
-    const result = await implement(`cat ${join(skillDir, 'references', 'api.md')}`, [skillDir]);
+    const publishWarning = vi.fn();
+    const result = await implement(
+      `cat ${join(skillDir, 'references', 'api.md')}`,
+      [skillDir],
+      publishWarning,
+    );
+
+    expect(publishWarning).not.toHaveBeenCalled();
 
     expect(result).toMatchObject({ success: true });
   });
