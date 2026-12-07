@@ -25,6 +25,8 @@ export interface RunRecord {
   hydration: OwnedResumeState;
   status: RunStatus;
   owner?: RunOwner | undefined;
+  /** The project directory recorded in retained-workspace.json for an isolated run. */
+  retainedProjectDir?: string | undefined;
   summary: Summary | null;
   ledger: EvidenceLedger | null;
   checkpoint: RunCheckpoint | null;
@@ -33,6 +35,7 @@ export interface RunRecord {
 export interface RunRecordDeps {
   loadResumeState: (ref: SessionRef) => OwnedResumeState;
   readOwner: (ref: SessionRef) => RunOwner | undefined;
+  readRetainedProjectDir: (ref: SessionRef) => string | null;
   readSummary: (ref: SessionRef) => Summary | null;
   readLedger: (ref: SessionRef) => EvidenceLedger | null;
   readCheckpoint: (ref: SessionRef) => RunCheckpoint | null;
@@ -69,12 +72,17 @@ export function loadRunRecord(
   const state = hydration.kind === 'loaded' ? hydration.state : null;
   const summary = deps.readSummary(ref);
   const owner = deps.readOwner(ref);
+  const retainedProjectDir =
+    state !== null && state.workspace?.kind !== 'checkout'
+      ? deps.readRetainedProjectDir(ref)
+      : null;
   return {
     ref,
     feature: state?.feature ?? summary?.feature ?? '',
     startedAt: state?.startedAt ?? null,
     hydration,
     ...(owner !== undefined && { owner }),
+    ...(retainedProjectDir !== null && { retainedProjectDir }),
     status:
       state === null
         ? owner === undefined

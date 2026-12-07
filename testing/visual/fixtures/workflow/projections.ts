@@ -1316,8 +1316,14 @@ const buildConsultSplitProjection: WorkflowFixtureProjection = {
 
 // The planner answered the consult with guidance, and BUILD runs the attempt it guided. The whole
 // consult, that attempt included, runs in the escalating phase.
-const consultGuidedEvents: EngineEvent[] = [
+const consultAnsweredEvents: EngineEvent[] = [
   ...consultFailedEvents,
+  {
+    type: 'consult_started',
+    ts: FIXED_TS + 350,
+    phase: 'escalating',
+    taskId: WORKFLOW_FIXTURE_TASK_ID,
+  },
   {
     type: 'consult_answered',
     ts: FIXED_TS + 400,
@@ -1328,6 +1334,16 @@ const consultGuidedEvents: EngineEvent[] = [
     diagnosis: 'The projection reads the old field; read the activity from the event instead.',
     newTaskIds: null,
   },
+];
+
+const buildConsultAnsweredProjection: WorkflowFixtureProjection = {
+  ...implementationProjection,
+  scenarioId: scenarioId('workflow-build-consult-answered'),
+  events: consultAnsweredEvents,
+};
+
+const consultGuidedEvents: EngineEvent[] = [
+  ...consultAnsweredEvents,
   {
     ...fixtureBuildCall(WORKFLOW_FIXTURE_TASK_ID, FIXED_TS + 500, 'visual-build-consult-guided'),
     phase: 'escalating',
@@ -4795,6 +4811,37 @@ const reviewFailedRecoveryProjection: WorkflowFixtureProjection = {
   }),
 };
 
+const reviewFixQuestionProjection: WorkflowFixtureProjection = {
+  ...reviewFailedRecoveryProjection,
+  scenarioId: scenarioId('workflow-review-fix-question'),
+  resumeState: makeImplState([{ ...HALTED_TASK, status: 'done' }], {
+    phase: 'complete',
+    feature: WORKFLOW_FEATURE,
+    reviewStatus: 'failed',
+    workspace: {
+      kind: 'worktree',
+      path: VISUAL_FIXTURE_PROJECT_DIR,
+      base: { snapshotId: 'visual-base', head: null },
+    },
+    fixCycles: { used: 3, briefed: 3, notes: [] },
+    pendingRecovery: buildReviewFailedRecoveryIssue({
+      blocking: 1,
+      phase: 'complete',
+      acceptAsIs: true,
+      fixRound: {
+        spent: 3,
+        work: { fixTasks: [{ ...makeTaskSpec(), findingIds: ['F4'] }], ask: null, rejected: [] },
+      },
+      details: [
+        'Patch: 2 files, +8 −3',
+        'F4: Retry drops the original error.',
+        'C1 (fail): Keep the original error.',
+      ],
+      createdAt: new Date(FIXED_TS).toISOString(),
+    }),
+  }),
+};
+
 const contextWindowRecoveryProjection: WorkflowFixtureProjection = {
   ...reviewFailedRecoveryProjection,
   scenarioId: scenarioId('workflow-recovery-context-window'),
@@ -4853,13 +4900,12 @@ const reviewFixAgainProjection: WorkflowFixtureProjection = {
         publishError({ bus, phase: issue.phase, message: issue.message });
         publishRecoveryPrompted(
           { bus, phase: issue.phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           issue,
           {
             kind: 'review',
             cycle: 0,
           },
-          false,
         );
         publishRecoveryActionSelected(halt);
         bus.publish({
@@ -5235,10 +5281,9 @@ const resumedApplyPartialRecoveryProjection: WorkflowFixtureProjection = {
         });
         publishRecoveryPrompted(
           { bus, phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           resumedApplyPartialIssue,
           { kind: 'apply' },
-          false,
         );
       });
     },
@@ -5471,7 +5516,12 @@ function checkoutHaltRetried(bus: EventBus, prompted: boolean): void {
   bus.publish(retriedBriefStart);
   publishError({ bus, phase, message: issue.message });
   if (prompted)
-    publishRecoveryPrompted({ bus, phase }, VISUAL_WORKFLOW_SESSION_ID, issue, briefStep, false);
+    publishRecoveryPrompted(
+      { bus, phase },
+      { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
+      issue,
+      briefStep,
+    );
   publishRecoveryActionSelected(recovery);
   bus.publish({ type: 'task_reset', ts: FIXED_TS, phase, taskId: WORKFLOW_FIXTURE_TASK_ID });
   publishRecoveryResolved({
@@ -5602,13 +5652,7 @@ const resolvedSkipRecoveryProjection: WorkflowFixtureProjection = {
         const recovery = { bus, phase, issue, action: 'skip-current-task' } as const;
         bus.publish(brief);
         publishError({ bus, phase, message: issue.message });
-        publishRecoveryPrompted(
-          { bus, phase },
-          RESOLVED_SKIP_REF.sessionId,
-          issue,
-          briefStep,
-          false,
-        );
+        publishRecoveryPrompted({ bus, phase }, RESOLVED_SKIP_REF, issue, briefStep);
         publishRecoveryActionSelected(recovery);
         bus.publish({
           type: 'task_skipped',
@@ -5652,10 +5696,9 @@ const resolvedDependencySkipRecoveryProjection: WorkflowFixtureProjection = {
         publishError({ bus, phase, message: checkout.message });
         publishRecoveryPrompted(
           { bus, phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           checkout,
           briefStep,
-          false,
         );
         publishRecoveryActionSelected(skipFirst);
         bus.publish({
@@ -5682,14 +5725,13 @@ const resolvedDependencySkipRecoveryProjection: WorkflowFixtureProjection = {
         const skipSecond = { bus, phase, issue: blocked, action: 'skip-current-task' } as const;
         publishRecoveryPrompted(
           { bus, phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           blocked,
           {
             kind: 'brief',
             taskId: second.id,
             attempt: 0,
           },
-          false,
         );
         publishRecoveryActionSelected(skipSecond);
         bus.publish({
@@ -5747,12 +5789,11 @@ const resolvedApplyRetryRecoveryProjection: WorkflowFixtureProjection = {
         });
         publishRecoveryPrompted(
           { bus, phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           issue,
           {
             kind: 'apply',
           },
-          false,
         );
         publishRecoveryActionSelected(recovery);
         bus.publish({ type: 'workflow_resumed', ts: FIXED_TS, phase, inProcess: true });
@@ -6651,14 +6692,13 @@ const balanceSeatSwitchProjection: WorkflowFixtureProjection = {
       publishError({ ...ctx, message: formatRecoveryHeadline(issue) });
       publishRecoveryPrompted(
         ctx,
-        VISUAL_WORKFLOW_SESSION_ID,
+        { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
         issue,
         {
           kind: 'brief',
           taskId: start.taskId,
           attempt: 0,
         },
-        false,
       );
       publishRecoveryActionSelected({ ...ctx, issue, action: 'switch-seat' });
       publishSeatSwitched(ctx, {
@@ -7042,13 +7082,12 @@ const planSeatSwappedProjection: WorkflowFixtureProjection = {
         publishError({ bus, phase: issue.phase, message: issue.message, resetAt: issue.resetAt });
         publishRecoveryPrompted(
           { bus, phase: issue.phase },
-          VISUAL_WORKFLOW_SESSION_ID,
+          { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
           issue,
           {
             kind: 'planner',
             call: 'plan',
           },
-          false,
         );
         publishRecoveryActionSelected({ bus, ...halt });
         publishRecoveryResolved({ bus, ...halt, outcome: 'continued' });
@@ -10180,7 +10219,12 @@ function attemptRevertedEvents(defect: { issue: RecoveryIssue; reverted: string 
         phase,
         message: runnerDefectRow(issue, agyName, ATTEMPT_REVERTED_GIT_CHANGE),
       });
-      publishRecoveryPrompted({ bus, phase }, VISUAL_WORKFLOW_SESSION_ID, issue, briefStep, false);
+      publishRecoveryPrompted(
+        { bus, phase },
+        { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
+        issue,
+        briefStep,
+      );
       publishInfo({ bus, phase, message: reverted, briefKept: 0 });
     }),
   ];
@@ -10563,6 +10607,7 @@ const projections = [
   buildConsultProjection,
   buildConsultRewriteProjection,
   buildConsultSplitProjection,
+  buildConsultAnsweredProjection,
   buildConsultGuidedProjection,
   buildConsultContinuedProjection,
   buildChecksContinuedProjection,
@@ -10999,6 +11044,7 @@ const projections = [
   reviewNoImagesRecoveryProjection,
   reviewQuestionRecoveryProjection,
   reviewRedCheckRecoveryProjection,
+  reviewFixQuestionProjection,
   taskReviewNoProgressRecoveryProjection,
   checksMissingProgramRecoveryProjection,
   checksUnrunnableRecoveryProjection,

@@ -98,7 +98,7 @@ describe('stop → continue → finish', () => {
       const parked = await startAndSignal(target, signal, target.isolationTreesDir);
       expect(parked.exitCode, parked.stderr).toBe(code);
       expect(parked.stderr.split('\n')).toContain(
-        `Run ${parked.sessionId} stopped. Continue with: splitbrief continue ${parked.sessionId}`,
+        `Run ${parked.sessionId} stopped. Continue with: splitbrief continue ${parked.sessionId} --project ${target.projectDir} --plain`,
       );
 
       const parkedState = readState(target, parked.sessionId);

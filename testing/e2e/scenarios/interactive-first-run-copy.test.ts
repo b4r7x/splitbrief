@@ -191,7 +191,7 @@ describe('e2e: interactive first-run copy', () => {
       expect(replay.events.some((event) => event.type === 'task_started')).toBe(false);
       expect(existsSync(fixture.markerPath)).toBe(false);
       // A quit from an open run names the command that continues it, on stderr after the exit.
-      return `Continue this run with: splitbrief continue ${sessionId}\n`;
+      return `Continue this run with: splitbrief continue ${sessionId} --project ${fixture.projectDir}\n`;
     });
   });
 });

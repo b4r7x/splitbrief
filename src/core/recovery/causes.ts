@@ -25,6 +25,10 @@ export function finalReviewAnchor(fixCycles: number, reruns: number): string | u
 }
 
 /** A review that judged its scope and found blockers, in the one wording every surface shares. */
+export function reviewFixQuestion(spent: number): string {
+  return `${spent} fix rounds used. Start another?`;
+}
+
 export function reviewFailedCause(review: string, blocking: number): string {
   return `${review} failed with ${countNoun(blocking, 'blocking finding')}`;
 }

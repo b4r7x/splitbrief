@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { realpathSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { shellQuoteArg } from '../../../src/utils/shell-quote.js';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
@@ -129,9 +130,7 @@ if (${options.secretFirst === true} && !existsSync(${marker})) {
     if (sessionId === null) throw new Error('Expected a saved run');
     return { projectDir, sessionId };
   };
-  const openRecovery = async (command: string) => {
-    const [executable, ...args] = command.split(' ');
-    expect(executable).toBe('splitbrief');
+  const openRecovery = async (command: string, retry = false) => {
     const terminalEnv = safeChildEnvironment(root);
     await trustDeclaredRunners({
       projectDir,
@@ -141,24 +140,40 @@ if (${options.secretFirst === true} && !existsSync(${marker})) {
     });
     await withBuiltCliTerminal(
       {
-        argv: ['dist/cli.js', ...args, '--project', projectDir],
-        env: { ...terminalEnv, XDG_STATE_HOME: stateHome },
+        executable: '/bin/sh',
+        argv: ['-c', 'splitbrief() { exec "$TEST_NODE" dist/cli.js "$@"; }\n' + command],
+        env: { ...terminalEnv, TEST_NODE: process.execPath, XDG_STATE_HOME: stateHome },
         viewport: { cols: 120, rows: 40 },
         requirement: 'required',
       },
-      async (_child, screen, _buffer, until) => {
+      async (child, screen, _buffer, until) => {
         await until(() => expect(screen()).toMatch(/r +Try again/u), { timeout: 15_000 });
         expect(screen()).toContain('End run');
+        if (retry) {
+          child.write('r');
+          await until(
+            () => {
+              expect(screen()).toContain('Confirm');
+              expect(screen()).toContain(MANIFEST);
+            },
+            { timeout: 15_000 },
+          );
+        }
       },
     );
   };
   return { projectDir, cli, runRef, openRecovery };
 }
 
-function printedCommand(stderr: string, sessionId: string): string {
+function printedCommand(
+  stderr: string,
+  { sessionId, projectDir }: { sessionId: string; projectDir: string },
+): string {
   const match = /^Continue with: (.+)$/mu.exec(stderr);
   if (!match?.[1]) throw new Error(`Missing continue command in ${stderr}`);
-  expect.soft(match[1]).toBe(`splitbrief continue ${sessionId}`);
+  expect
+    .soft(match[1])
+    .toBe(`splitbrief continue ${sessionId} --project ${shellQuoteArg(realpathSync(projectDir))}`);
   expect.soft(stderr).toContain(`${match[0]}\n${TERMINAL_CHOICES}\n`);
   return match[1];
 }
@@ -174,11 +189,11 @@ function records(stdout: string) {
 it('CI builds a listed manifest change only with explicit consent', async () => {
   const root = createTempDir('headless-protected-writes');
   try {
-    const defaults = setupProject(root, 'default');
+    const defaults = setupProject(root, "operator's project");
     const optedIn = setupProject(root, 'opted-in');
     const denied = await defaults.cli('start', FEATURE);
     expect(denied.exitCode, denied.stderr).toBe(1);
-    const hint = printedCommand(denied.stderr, defaults.runRef().sessionId);
+    const hint = printedCommand(denied.stderr, defaults.runRef());
     const output = records(denied.stdout);
     expect.soft(output).toContainEqual(
       expect.objectContaining({
@@ -189,13 +204,13 @@ it('CI builds a listed manifest change only with explicit consent', async () => 
     const recovery = output.find((record) => record.type === 'recovery_required');
     if (!recovery) throw new Error('Missing recovery_required record');
     expect(recovery).toMatchObject({ reason: 'approval-denied', resumeCommand: hint });
-    await defaults.openRecovery(recovery.resumeCommand);
     expect(loadState(defaults.runRef())?.pendingRecovery).toMatchObject({
       files: [MANIFEST],
       facts: { denialReason: 'APPROVAL_REQUIRED' },
     });
     expect(readFileSync(join(defaults.projectDir, MANIFEST), 'utf8')).toBe(BEFORE);
 
+    await defaults.openRecovery(recovery.resumeCommand, true);
     const granted = await optedIn.cli('start', FEATURE, '--allow-protected-writes');
     expect(granted.exitCode, granted.stderr).toBe(0);
     const ref = optedIn.runRef();
@@ -203,7 +218,7 @@ it('CI builds a listed manifest change only with explicit consent', async () => 
       expect.objectContaining({ type: 'ready_to_apply' }),
     );
     expect(granted.stderr).toContain(
-      `Apply with: splitbrief continue ${ref.sessionId} --action apply`,
+      `Apply with: splitbrief continue ${ref.sessionId} --project ${shellQuoteArg(realpathSync(ref.projectDir))} --action apply --json`,
     );
     const state = loadState(ref);
     const workspace = state?.workspace;
@@ -238,7 +253,7 @@ it('retired allowed paths never waive a protected write', async () => {
     expect(denied.exitCode, denied.stderr).toBe(1);
     expect(denied.stderr).toContain('approval-denied');
     const checkoutRef = checkout.runRef();
-    await checkout.openRecovery(printedCommand(denied.stderr, checkoutRef.sessionId));
+    await checkout.openRecovery(printedCommand(denied.stderr, checkoutRef));
     expect(loadState(checkoutRef)).toMatchObject({
       workspace: { kind: 'checkout' },
       pendingRecovery: { files: [MANIFEST], facts: { denialReason: 'APPROVAL_REQUIRED' } },

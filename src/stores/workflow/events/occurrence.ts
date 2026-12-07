@@ -1,4 +1,5 @@
 import type { EngineEvent } from '../../../engine/events/types.js';
+import { carryPublications } from '../../../utils/display-text/publication.js';
 
 interface TranscriptPosition {
   occurrence: number;
@@ -16,7 +17,7 @@ export function transcriptUpdateOrder(event: EngineEvent): number | undefined {
 }
 
 function withTranscriptPosition(event: EngineEvent, position: TranscriptPosition): EngineEvent {
-  const row = { ...event };
+  const row = carryPublications(event, { ...event });
   positions.set(row, position);
   return row;
 }

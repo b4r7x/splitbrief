@@ -1,3 +1,4 @@
+import { countNoun } from '../../../../utils/pluralize.js';
 import { redChecksOf } from '../../../../core/review/accepted.js';
 import { writeAcceptedReview } from '../../../../core/review/store.js';
 import { stuckTarget } from '../../../../core/review/stuck.js';
@@ -111,7 +112,8 @@ export async function followReviewAnswer(args: {
   if (judged === undefined || fixWork === null) {
     throw error('fix-without-review', 'The run holds no review answer to follow.');
   }
-  const entries = blockingEntries(reviewOutcomeOf(judged));
+  const outcome = reviewOutcomeOf(judged);
+  const entries = blockingEntries(outcome);
   const blockers = entries.map((entry) => entry.id);
   const blocking = blockers.length;
   const inputs = state.pendingTriage?.inputs ?? [];
@@ -135,7 +137,7 @@ export async function followReviewAnswer(args: {
   // does. A cycle whose answer wrote no fix task only re-ran the checks a planner verify named, so
   // no review compares its blockers.
   const idle = fixWork.fixTasks.length === 0;
-  const unverified = reviewOutcomeOf(judged).unverifiedCriteria;
+  const unverified = outcome.unverifiedCriteria;
   const started =
     judged.judges === undefined
       ? undefined
@@ -150,7 +152,7 @@ export async function followReviewAnswer(args: {
       !inputs.some((input) => input.source === 'user') &&
       sameFailure(
         [{ source: 'review', keys: before }],
-        [{ source: 'review', keys: blockingKeys(reviewOutcomeOf(judged), inputs) }],
+        [{ source: 'review', keys: blockingKeys(outcome, inputs) }],
       ));
   let next = fixWork;
   if (stuck) {
@@ -224,6 +226,41 @@ export async function followReviewAnswer(args: {
         next = asked.fixWork;
     }
   }
+  if (briefed >= 3 && next.fixTasks.length > 0 && state.fixCycles?.keepFixing !== true) {
+    const patch = judged.patchStats;
+    const details = [
+      patch === undefined
+        ? 'Patch size unavailable for this saved review.'
+        : `Patch: ${countNoun(patch.files, 'file')}, +${patch.linesAdded} −${patch.linesRemoved}`,
+      ...entries
+        .filter((entry) => !redInputs.some((input) => input.id === entry.id))
+        .map((entry) => `${entry.id}: ${entry.text}`),
+      ...outcome.criteria.map((criterion) => {
+        const description = state.plan?.criteria.find((item) => item.id === criterion.id)?.text;
+        return `${criterion.id} (${criterion.status}): ${description ?? criterion.evidence}`;
+      }),
+    ];
+    state = await haltFailedReview({
+      ...args,
+      state,
+      blocking,
+      redInputs,
+      details,
+      fixRound: { spent: briefed, work: next },
+    });
+    return { state, next: 'stop' };
+  }
+  return startReviewedFix(wctx, state, setTrackedState, next);
+}
+
+export function startReviewedFix(
+  wctx: WorkflowContext,
+  state: WorkflowState,
+  setTrackedState: (state: WorkflowState) => void,
+  next: TriageResult,
+): FollowedReview {
+  const judged = state.review;
+  const inputs = state.pendingTriage?.inputs ?? [];
   const applied = applyTriage(
     wctx,
     state,
@@ -231,7 +268,7 @@ export async function followReviewAnswer(args: {
     inputs,
     next,
     undefined,
-    judged.scope === 'task' ? judged.afterTaskId : undefined,
+    judged?.scope === 'task' ? judged.afterTaskId : undefined,
   );
   state = startFixCycle({
     wctx,

@@ -5,6 +5,7 @@ import { nonnegativeInteger } from './consult-record.js';
 
 export const FixCyclesSchema = z.object({
   used: nonnegativeInteger,
+  keepFixing: z.literal(true).optional(),
   /** The fix cycles that ran a fix brief: the count the user reads. A state from before this field reads used. */
   briefed: nonnegativeInteger.optional(),
   notes: z.array(z.string()),
@@ -20,6 +21,13 @@ export const ReviewRecordSchema = z.object({
   /** The fix cycle this review judges: it compares its blockers with that cycle's triage record. */
   judges: z.number().int().optional(),
   verdict: ReviewVerdictSchema,
+  patchStats: z
+    .object({
+      files: nonnegativeInteger,
+      linesAdded: nonnegativeInteger,
+      linesRemoved: nonnegativeInteger,
+    })
+    .optional(),
   outcome: z.enum(['pass', 'pass-with-notes', 'fail']),
   verification: z.array(
     z.object({
@@ -65,6 +73,7 @@ export const RedCheckSchema = z.object({
 export type RedCheck = z.infer<typeof RedCheckSchema>;
 
 export const PendingTriageSchema = z.object({
+  approvedFix: TriageResultSchema.optional(),
   inputs: z.array(TriageInputSchema),
   question: TriageResultSchema.shape.ask.optional(),
   reviewAfterTaskId: TaskIdSchema.optional(),

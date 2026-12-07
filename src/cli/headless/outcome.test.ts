@@ -6,7 +6,7 @@ import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { buildReviewFailedRecoveryIssue } from '../../engine/orchestrator/recovery/builders/review-failed.js';
 import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
 import { formatRecoveryPrompt } from '../../features/workflow/recovery/prompt-text.js';
-import { emitRecoveryAndFailIfPending, failIfSessionFailed, recordWriterFor } from './outcome.js';
+import { emitRecoveryAndFailIfPending, failIfSessionFailed } from './outcome.js';
 
 const POINTER = 'Workflow failed — see the error output above.';
 const CAUSE = 'The run baseline snapshot could not be initialized; workspace acquisition stopped.';
@@ -66,7 +66,14 @@ describe('emitRecoveryAndFailIfPending — a review halt that needs another revi
     const writeRecord = vi.fn();
     let thrown: unknown;
     try {
-      emitRecoveryAndFailIfPending({ reviewNone: false, state, sessionId: 's-1', writeRecord });
+      emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
+        reviewNone: false,
+        state,
+        sessionId: 's-1',
+        writeRecord,
+      });
     } catch (err) {
       thrown = err;
     }
@@ -103,11 +110,13 @@ describe('emitRecoveryAndFailIfPending — a review halt that needs another revi
       }),
     ],
   ])('names the review seat change in the line to paste when %s', (_name, issue) => {
-    const line = 'splitbrief continue s-1 --reviewer <tool> --action retry';
+    const line = 'splitbrief continue s-1 --project /project';
 
     const halt = haltOn(issue);
 
-    expect(halt.message).toContain(`\nContinue with: ${line} [--plain|--json]`);
+    expect(halt.message).toContain(
+      `\nContinue with: ${line}\nIn the terminal, change the REVIEW tool with /crew review, then choose Try again.`,
+    );
     expect(halt.resumeCommand).toBe(line);
   });
 
@@ -120,9 +129,11 @@ describe('emitRecoveryAndFailIfPending — a review halt that needs another revi
     );
 
     expect(halt.message).toContain(
-      '\nContinue with: splitbrief continue s-1 --action retry [--plain|--json]',
+      '\nContinue with: splitbrief continue s-1 --project /project --action retry --json',
     );
-    expect(halt.resumeCommand).toBe('splitbrief continue s-1 --action retry');
+    expect(halt.resumeCommand).toBe(
+      'splitbrief continue s-1 --project /project --action retry --json',
+    );
   });
 });
 
@@ -140,10 +151,11 @@ it('prints the attributed diagnostic from a signed-out halt in plain mode', () =
 
   expect(() =>
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
       reviewNone: false,
       state,
       sessionId: 's-1',
-      writeRecord: recordWriterFor(true),
+      plain: true,
     }),
   ).toThrow(`Signed out of OpenAI Codex CLI.\n${diagnostic}\nRecommended:`);
 });
@@ -160,10 +172,11 @@ it('prints the attributed diagnostic after a usage-limit hint in plain mode', ()
 
   expect(() =>
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
       reviewNone: false,
       state,
       sessionId: 's-1',
-      writeRecord: recordWriterFor(true),
+      plain: true,
     }),
   ).toThrow(
     'Custom Shell hit its usage limit.\nCustom Shell reported: HTTP 429 Too Many Requests.\nRecommended:',
@@ -186,6 +199,8 @@ it('masks a key in the first line of the sign-in diagnostic', () => {
   let stderr = '';
   try {
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
+      plain: false,
       reviewNone: false,
       state,
       sessionId: 's-1',

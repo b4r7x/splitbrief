@@ -16,6 +16,7 @@ import {
   reviewSeatNoImagesCause,
   reviewUnverifiedCause,
   reviewFailedCause,
+  reviewFixQuestion,
 } from './causes.js';
 
 export const PROMPT_TRANSPORT_HEADLINE = 'SPLITBRIEF could not deliver the prompt';
@@ -174,6 +175,8 @@ export function formatRecoveryHeadlineSpans(
       ];
     }
     case 'review-failed': {
+      const spent = recoveryFactNumber(issue.facts, 'fixRoundsSpent');
+      if (spent !== undefined) return [{ text: reviewFixQuestion(spent) }];
       // A task review halt names the brief it judged; a final review halt names no brief.
       const review = reviewName({
         scope: recoveryFactString(issue.facts, 'reviewScope'),

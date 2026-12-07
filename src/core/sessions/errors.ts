@@ -1,6 +1,7 @@
+import { publication, type Publication } from '../../utils/display-text/publication.js';
 import { fileErrorReason, fileFailure, toErrorMessage } from '../../utils/format/errors.js';
 import { error, matches, type AppError } from '../../utils/error.js';
-import { continueRunCommand } from '../recovery/resume-command.js';
+import { continueRunCommand, type HeadlessFlag } from '../recovery/resume-command.js';
 import { SOFT_SEP } from '../separators.js';
 import type { SessionRef } from '../types/session-ref.js';
 
@@ -49,10 +50,17 @@ export const sessionPreparationError = {
   },
 } as const;
 
-export function stillRunningText(sessionId: string): Readonly<{ summary: string; fix: string }> {
+export function stillRunningText(
+  ref: SessionRef,
+  mode?: HeadlessFlag,
+): Readonly<{ summary: string; fix: Publication }> {
   return {
-    summary: `Run ${sessionId} is still running.`,
-    fix: `Stop it in the window that runs it, then run '${continueRunCommand(sessionId)}'.`,
+    summary: `Run ${ref.sessionId} is still running.`,
+    fix: publication(
+      "Stop it in the window that runs it, then run '",
+      continueRunCommand(ref, undefined, mode),
+      "'.",
+    ),
   };
 }
 
@@ -88,9 +96,10 @@ export const sessionError = {
       `Cannot save session summary for '${requestedId}': session payload id is '${sessionId}'`,
       { requestedId, sessionId },
     ),
-  stillActive: (sessionId: string) => {
-    const text = stillRunningText(sessionId);
-    return error('session-still-active', `${text.summary} ${text.fix}`, { sessionId });
+  stillActive: (ref: SessionRef, mode?: HeadlessFlag) => {
+    const { sessionId } = ref;
+    const text = stillRunningText(ref, mode);
+    return error('session-still-active', publication(text.summary, ' ', text.fix), { sessionId });
   },
   invalidId: (sessionId: string) =>
     error('session-invalid-id', 'invalid session id', { sessionId }),

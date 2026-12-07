@@ -1507,7 +1507,7 @@ it('e2e: continue --plain after a move to REVIEW None over a failed review names
     );
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(1);
     expect(result.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId}, then choose Continue in the recovery panel`,
+      `Continue with: splitbrief continue ${sessionId} --project ${target.projectDir}\nIn the terminal, choose Continue in the recovery panel.`,
     );
     expect(`${result.stdout}${result.stderr}`).not.toContain('Review again');
   } finally {

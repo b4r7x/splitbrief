@@ -1,5 +1,14 @@
+import { publication } from '../../../../utils/display-text/publication.js';
+import {
+  continueRunCommand,
+  unconfirmedWorkspaceWritesMessage,
+} from '../../../../core/recovery/resume-command.js';
 import { dirname, join, relative } from 'node:path';
 import { sessionDir } from '../../../../core/paths.js';
+import {
+  UnconfirmedWorkspaceWritesGateSchema,
+  type UnconfirmedWorkspaceWritesGate,
+} from '../../../../core/schemas/recovery/schemas.js';
 import {
   ChangedFilesSnapshotSchema,
   type ChangedFilesSnapshot,
@@ -7,10 +16,11 @@ import {
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { sessionError } from '../../../../core/sessions/errors.js';
 import { readSessionFileConfined } from '../../../../core/sessions/confinement.js';
+import { movedProjectOrigin } from '../../../../core/sessions/moved-project.js';
 import { realpathOrResolve } from '../../../../core/trust/path-classification.js';
 import type { SessionRef } from '../../../../core/types/session-ref.js';
 import { writeConfinedSecureFileAsync } from '../../../../lib/fs/secure.js';
-import { error, matches } from '../../../../utils/error.js';
+import { error, matches, type AppError } from '../../../../utils/error.js';
 import { replacedFilesSavedIn } from '../../../../core/runtime/commands/messages.js';
 import { readCheckoutFingerprint } from '../../isolation/checkout-entries.js';
 import { WORKFLOW_CANCEL_REASON_USER } from '../../../events/workflow-cancel.js';
@@ -176,7 +186,16 @@ export async function withBuildWriteScope<T extends { success: boolean }>(opts: 
   return result;
 }
 
-export const isUnconfirmedWorkspaceWrite = matches('unconfirmed-workspace-writes');
+const isUnconfirmedWorkspaceWriteError = matches('unconfirmed-workspace-writes');
+
+export function isUnconfirmedWorkspaceWrite(
+  err: unknown,
+): err is AppError<'unconfirmed-workspace-writes', UnconfirmedWorkspaceWritesGate> {
+  return (
+    isUnconfirmedWorkspaceWriteError(err) &&
+    UnconfirmedWorkspaceWritesGateSchema.safeParse(err.data).success
+  );
+}
 
 type ColdAction = 'continue' | 'end-run' | 'skip';
 
@@ -221,8 +240,13 @@ export async function restoreInterruptedBuildWrites(
       record.location.kind !== workspace.kind
     )
       throw retentionError.unavailable();
-    const moved = realpathOrResolve(record.projectDir) !== realpathOrResolve(ref.projectDir);
-    if (moved && action !== 'end-run') throw retentionError.moved(record.projectDir);
+    const original = movedProjectOrigin({
+      projectDir: ref.projectDir,
+      workspace,
+      retainedProjectDir: record.projectDir,
+    });
+    const moved = original !== undefined;
+    if (original !== undefined && action !== 'end-run') throw retentionError.moved(original);
     if (!(await retainedDirectoryMatches(record, dir))) throw retentionError.unavailable();
     if (
       record.location.kind === 'staged-copy' &&
@@ -267,11 +291,8 @@ export async function restoreInterruptedBuildWrites(
     );
   } else {
     if (pending === null || (pending === undefined && olderStart === undefined)) return [];
-    if (
-      realpathOrResolve(workspace.path) !== realpathOrResolve(ref.projectDir) &&
-      action !== 'end-run'
-    )
-      throw retentionError.moved(workspace.path);
+    const original = movedProjectOrigin({ projectDir: ref.projectDir, workspace });
+    if (original !== undefined && action !== 'end-run') throw retentionError.moved(original);
     const parked = task === undefined ? undefined : await pendingCheckoutApproval(ref, task);
     let snapshot = parked ?? olderStart ?? ChangedFilesSnapshotSchema.parse(pending);
     if (snapshot.unfilteredEntries) throw retentionError.unavailable();
@@ -311,11 +332,18 @@ export async function restoreInterruptedBuildWrites(
     ];
   }
   if (kept.length > 0) {
-    if (action !== 'end-run')
+    if (action !== 'end-run') {
+      const gate: UnconfirmedWorkspaceWritesGate = {
+        kind: 'unconfirmed-workspace-writes',
+        dir,
+        files: kept,
+      };
       throw error(
         'unconfirmed-workspace-writes',
-        `SPLITBRIEF could not tell who wrote these protected files in ${dir}: ${kept.join(', ')}. Open splitbrief continue ${ref.sessionId} in a terminal to decide. End run keeps their contents and leaves them out of run.patch.`,
+        unconfirmedWorkspaceWritesMessage(ref, gate),
+        gate,
       );
+    }
     const backup = checkout ? undefined : await saveReplacedEntries(ref, kept, dir);
     const saved =
       backup === undefined ? '' : ` ${replacedFilesSavedIn(relative(ref.projectDir, backup))}.`;
@@ -366,7 +394,11 @@ async function settleIsolatedEntries(
       if (expected === undefined || (await readCheckoutFingerprint(dir, file)) !== expected)
         throw error(
           'protected-write-changed',
-          `${file} changed or could not be read. Its contents stay in ${dir}. Open splitbrief continue ${ref.sessionId} to decide again.`,
+          publication(
+            `${file} changed or could not be read. Its contents stay in ${dir}. Open `,
+            continueRunCommand(ref),
+            ` to decide again.`,
+          ),
         );
     };
     const decision = await gateWrites(

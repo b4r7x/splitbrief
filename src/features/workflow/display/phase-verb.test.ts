@@ -348,6 +348,7 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     makeRunnerCallStarted({ ts: 2_100, callId: 'build-1', taskId: T001 }),
     makeRunnerCallCompleted({ ts: 3_000, callId: 'build-1', startedAt: 2_100, endedAt: 3_000 }),
     { type: 'task_escalating', ts: 3_100, phase: 'escalating', taskId: T001 },
+    { type: 'consult_started', ts: 3_150, phase: 'escalating', taskId: T001 },
   ];
   const consultCall = makeRunnerCallStarted({
     ts: 3_200,
@@ -356,18 +357,31 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     role: 'planner',
     taskId: T001,
   });
-  const guidedBuild: EngineEvent[] = [
-    consultCall,
-    makeRunnerCallCompleted({
-      ts: 4_000,
-      phase: 'escalating',
-      callId: 'consult-1',
-      role: 'planner',
-      startedAt: 3_200,
-      endedAt: 4_000,
-    }),
-    makeRunnerCallStarted({ ts: 4_100, phase: 'escalating', callId: 'build-2', taskId: T001 }),
-  ];
+  const consultDone = makeRunnerCallCompleted({
+    ts: 4_000,
+    phase: 'escalating',
+    callId: 'consult-1',
+    role: 'planner',
+    startedAt: 3_200,
+    endedAt: 4_000,
+  });
+  const answer: EngineEvent = {
+    type: 'consult_answered',
+    ts: 4_050,
+    phase: 'escalating',
+    taskId: T001,
+    action: 'guidance',
+    reason: 'failed',
+    diagnosis: 'Correct the return value.',
+    newTaskIds: null,
+  };
+  const retry = makeRunnerCallStarted({
+    ts: 4_100,
+    phase: 'escalating',
+    callId: 'build-2',
+    taskId: T001,
+  });
+  const guidedBuild = [consultCall, consultDone, answer, retry];
   const cut: EngineEvent = {
     type: 'turn_interrupted',
     ts: 5_000,
@@ -377,8 +391,14 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     step: { kind: 'brief', taskId: T001, attempt: 1 },
   };
   const resumed: EngineEvent = { type: 'workflow_resumed', ts: 6_000, phase: 'escalating' };
+  const retakenBuildStart = makeRunnerCallStarted({
+    ts: 6_100,
+    phase: 'escalating',
+    callId: 'build-3',
+    taskId: T001,
+  });
   const retakenBuild: EngineEvent[] = [
-    makeRunnerCallStarted({ ts: 6_100, phase: 'escalating', callId: 'build-3', taskId: T001 }),
+    retakenBuildStart,
     makeRunnerCallCompleted({
       ts: 6_900,
       phase: 'escalating',
@@ -399,6 +419,17 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     { ...cut, phase: 'validating-task', step: { kind: 'brief', taskId: T001, attempt: 0 } },
     { ...resumed, phase: 'validating-task' },
   ];
+  const buildCut: EngineEvent[] = [
+    ...consultDue.slice(0, 3),
+    { ...cut, phase: 'implementing', step: { kind: 'brief', taskId: T001, attempt: 0 } },
+    { ...resumed, phase: 'implementing' },
+  ];
+  const resumedCall = makeRunnerCallStarted({
+    ts: 6_100,
+    phase: 'implementing',
+    callId: 'build-resumed',
+    taskId: T001,
+  });
   const WAIT = 'Waiting for the consult answer';
 
   function surfaces(): { block: string; byline: string | null } {
@@ -407,8 +438,7 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     const operations = operationsStore.get();
     const now = 7_000;
     const live = deriveLiveStatus({
-      phase: runView.phase,
-      briefCut: runView.briefCut,
+      ...runView,
       status: lifecycle.status,
       cancelled: lifecycle.cancelled,
       startedAt: lifecycle.startedAt,
@@ -430,6 +460,60 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
     };
   }
 
+  it('follows the consult answer through the retry, its check and a second consult', () => {
+    resetWorkflow();
+    for (const event of consultDue) addEvent(event);
+    const check = (block: string, byline: string | null = block) => {
+      const shown = surfaces();
+      expect.soft(shown.block).toContain(block);
+      expect.soft(shown.byline).toBe(byline);
+    };
+    check(WAIT);
+    addEvent(consultCall);
+    check('answering the consult on T001', 'Answering the consult…');
+    addEvent(consultDone);
+    check(WAIT);
+    addEvent(answer);
+    check('Between calls');
+    addEvent(retry);
+    check('working on T001', 'Implementing…');
+    addEvent(
+      makeRunnerCallCompleted({
+        ts: 4_200,
+        phase: 'escalating',
+        callId: 'build-2',
+        startedAt: 4_100,
+        endedAt: 4_200,
+      }),
+    );
+    check('Between calls');
+    addEvent({
+      type: 'task_validating',
+      ts: 4_300,
+      phase: 'escalating',
+      taskId: T001,
+      check: { id: 'H1', command: 'npm test' },
+    });
+    check('T001 check H1 · npm test');
+    addEvent({
+      type: 'checks_run',
+      ts: 4_400,
+      phase: 'escalating',
+      taskId: T001,
+      results: [{ id: 'H1', status: 'fail' }],
+    });
+    check('Between calls');
+    addEvent({ type: 'consult_started', ts: 4_500, phase: 'escalating', taskId: T001 });
+    check(WAIT);
+    addEvent(cut);
+    check('Between calls', null);
+    addEvent(resumed);
+    check('Between calls');
+    addEvent(retakenBuildStart);
+    check('working on T001', 'Implementing…');
+    resetWorkflow();
+  });
+
   it.each<[string, readonly EngineEvent[], string, string | null]>([
     ['waits on its consult', consultDue, WAIT, WAIT],
     [
@@ -449,20 +533,33 @@ describe('the BUILD activity of a brief after a consult or a stop', () => {
       'continues after the stop that cut it',
       [...consultDue, ...guidedBuild, cut, resumed],
       'Between calls',
-      'Implementing…',
+      'Between calls',
     ],
     [
       'continues after a stop that cut its consult call',
       [...consultDue, consultCall, cut, resumed],
       'Between calls',
+      'Between calls',
+    ],
+    ['continues after a stop that cut its checks', checksCut, 'Between calls', 'Between calls'],
+    ['continues after a stop that cut a BUILD call', buildCut, 'Between calls', 'Between calls'],
+    [
+      'started the resumed BUILD call after a stop that cut a guided retry',
+      [...consultDue, ...guidedBuild, cut, resumed, retakenBuildStart],
+      'working on T001',
       'Implementing…',
     ],
-    ['continues after a stop that cut its checks', checksCut, 'Between calls', 'Implementing…'],
+    [
+      'started the resumed BUILD call after a stop that cut its checks',
+      [...checksCut, resumedCall],
+      'working on T001',
+      'Implementing…',
+    ],
     [
       'ended the BUILD call that took it up again',
       [...consultDue, ...guidedBuild, cut, resumed, ...retakenBuild],
-      WAIT,
-      WAIT,
+      'Between calls',
+      'Between calls',
     ],
     ['continues at its consult wait', [...consultDue, resumed], WAIT, WAIT],
   ])('reads the brief that %s', (_name, events, block, byline) => {

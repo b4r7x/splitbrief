@@ -1,3 +1,4 @@
+import { carryPublications } from '../../utils/display-text/publication.js';
 import { boundConsumerPayload, type CallConsumerContext } from '../../core/payload-bounds.js';
 import { EngineEventSchema } from './schema.js';
 import { eventPhase } from '../../core/phases/of-event.js';
@@ -18,7 +19,7 @@ export function boundEngineEventForConsumer(
 
   const payload = normalizeBoundedEventPayload(event, bounded);
   const parsed = EngineEventSchema.safeParse(payload);
-  if (parsed.success) return parsed.data;
+  if (parsed.success && isRecord(payload)) return carryPublications(payload, parsed.data);
 
   return boundsWarning(event, `Omitted invalid ${event.type} event`);
 }

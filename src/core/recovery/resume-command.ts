@@ -1,46 +1,92 @@
+import { sep } from 'node:path';
 import type {
   RecoveryIssue,
   SeatSwapCandidate,
   SeatSwapOfferCandidate,
+  UnconfirmedWorkspaceWritesGate,
 } from '../schemas/recovery/schemas.js';
 import { recoveryFactString } from '../schemas/recovery/facts.js';
-import { recoveryActionLabel } from './action-label.js';
+import {
+  publication,
+  publishedCommand,
+  publishedPath,
+  type Publication,
+} from '../../utils/display-text/publication.js';
+import { redactSecrets } from '../../utils/redact/secrets.js';
+import { shellQuoteArg } from '../../utils/shell-quote.js';
+import { publicSessionReference } from '../sessions/public-reference.js';
+import type { WorkflowState } from '../schemas/workflow/state.js';
+import type { SessionRef } from '../types/session-ref.js';
 
-/** The command that carries a stopped run on. */
-export function continueRunCommand(sessionId: string): string {
-  return `splitbrief continue ${sessionId}`;
+export type HeadlessFlag = '--plain' | '--json';
+
+export type RunCommandRef = SessionRef & { continueMode?: HeadlessFlag | undefined };
+
+export function invocationFlag(opts: {
+  json?: boolean | undefined;
+  plain?: boolean | undefined;
+}): HeadlessFlag | undefined {
+  return opts.json ? '--json' : opts.plain ? '--plain' : undefined;
 }
 
-/**
- * The one line an operator can paste to carry on from a halt. Only the actions
- * `splitbrief continue` can take name themselves; every other recommendation is
- * a row of the recovery panel, which the same command opens, so the line names
- * that row: the row it shows under `reviewNone`, REVIEW None in the config the
- * next pass runs on.
- */
+export function headlessFlag(plain: boolean | undefined): HeadlessFlag {
+  return plain ? '--plain' : '--json';
+}
+
+export function continueRunCommand(
+  ref: SessionRef,
+  action?: string,
+  mode?: HeadlessFlag,
+): Publication {
+  const prefix = `splitbrief continue ${shellQuoteArg(publicSessionReference(ref.sessionId))} --project `;
+  const choice = action === undefined ? '' : ` --action ${shellQuoteArg(action)}`;
+  const options = choice + (mode === undefined ? '' : ' ' + mode);
+  return publishedCommand(prefix + shellQuoteArg(ref.projectDir) + redactSecrets(options));
+}
+
+export function unconfirmedWorkspaceWritesMessage(
+  ref: SessionRef,
+  gate: UnconfirmedWorkspaceWritesGate,
+): Publication {
+  // A wrap keeps the project folder whole. The journal stores `gate.dir` masked, so the folder
+  // is a path only when masking keeps it, and the text reads the same live and reopened.
+  const stored = redactSecrets(gate.dir);
+  const dir =
+    stored === ref.projectDir || stored.startsWith(ref.projectDir + sep)
+      ? publication(publishedPath(ref.projectDir), gate.dir.slice(ref.projectDir.length))
+      : gate.dir;
+  return publication(
+    'SPLITBRIEF could not tell who wrote these protected files in ',
+    dir,
+    `: ${gate.files.join(', ')}. Open `,
+    continueRunCommand(ref),
+    ` in a terminal to decide. End run keeps their contents and leaves them out of run.patch.`,
+  );
+}
+
+/** The command that applies a ready run: a run that was accepted as is takes `apply-as-is`. */
+export function applyCommand(
+  ref: SessionRef,
+  state: WorkflowState,
+  mode: HeadlessFlag,
+): Publication {
+  return continueRunCommand(ref, state.acceptedAsIs === undefined ? 'apply' : 'apply-as-is', mode);
+}
+
 export function formatResumeCommand(
-  sessionId: string,
+  ref: SessionRef,
   issue: RecoveryIssue,
-  reviewNone: boolean,
-): string {
-  const flag = continueAction(issue);
-  if (flag === undefined) {
-    if (needsWriteConfirmation(issue)) return continueRunCommand(sessionId);
-    const label = recoveryActionLabel(issue.recommendedAction, { ...issue, reviewNone });
-    return `${continueRunCommand(sessionId)}, then choose ${label} in the recovery panel`;
-  }
-  const seat = flag === 'retry' && needsReviewSeatChange(issue) ? ' --reviewer <tool>' : '';
-  return `${continueRunCommand(sessionId)}${seat} --action ${flag}`;
+  mode?: HeadlessFlag,
+): Publication {
+  const action = continueAction(issue);
+  return continueRunCommand(ref, action, action === undefined ? undefined : (mode ?? '--json'));
 }
 
-/**
- * A review that failed on what its seat lacks, images for the renders or a large enough
- * context, fails the same way on a bare retry; the line names the flag that changes that seat.
- */
-function needsReviewSeatChange(issue: RecoveryIssue): boolean {
+export function needsReviewSeatChange(issue: RecoveryIssue): boolean {
   return (
-    issue.facts?.reviewSeatNoImages === true ||
-    recoveryFactString(issue.facts, 'reviewFailureKind') === 'insufficient-context'
+    issue.recommendedAction === 'retry-same-worker' &&
+    (issue.facts?.reviewSeatNoImages === true ||
+      recoveryFactString(issue.facts, 'reviewFailureKind') === 'insufficient-context')
   );
 }
 
@@ -66,15 +112,21 @@ export function needsWriteConfirmation(issue: RecoveryIssue): boolean {
 
 function continueAction(issue: RecoveryIssue): string | undefined {
   // Only the recovery panel takes the answer to a seat's question; a bare retry asks it again.
-  if (needsWriteConfirmation(issue) || recoveryFactString(issue.facts, 'question') !== undefined)
+  if (
+    needsWriteConfirmation(issue) ||
+    needsReviewSeatChange(issue) ||
+    recoveryFactString(issue.facts, 'question') !== undefined
+  )
     return undefined;
   switch (issue.recommendedAction) {
     case 'skip-current-task':
       return 'skip';
     case 'retry-same-worker':
       return 'retry';
+    case 'fix-once':
+    case 'keep-fixing':
     case 'end-run':
-      return 'end-run';
+      return issue.recommendedAction;
     case 'switch-seat': {
       const candidate = recommendedSwapCandidate(issue);
       return candidate === undefined ? undefined : switchSeatAction(candidate);

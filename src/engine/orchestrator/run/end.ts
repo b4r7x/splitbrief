@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../../core/recovery/resume-command.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
@@ -57,7 +58,7 @@ export async function endRun(
 }
 
 export async function endRunAtRest(
-  scope: SessionRef & { bus: EventBus },
+  scope: RunCommandRef & { bus: EventBus },
   state: WorkflowState,
 ): Promise<{ state: WorkflowState; closedNow: boolean }> {
   const atRestFrom = Date.now();

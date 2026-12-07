@@ -17,6 +17,8 @@ it('JSON preserves the reported error from a saved seat halt without providerMes
   const writeRecord = vi.fn();
   expect(() =>
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
+      plain: false,
       state,
       sessionId: 'saved',
       reviewNone: false,

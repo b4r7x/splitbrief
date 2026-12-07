@@ -1,3 +1,9 @@
+import { publication } from '../../../utils/display-text/publication.js';
+import {
+  applyCommand,
+  invocationFlag,
+  type RunCommandRef,
+} from '../../../core/recovery/resume-command.js';
 import { resolveReviewCadence } from '../../../core/config/runtime/resolve.js';
 import { acceptedCounts, acceptedSentence } from '../../../core/review/accepted.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
@@ -19,7 +25,6 @@ import {
   emitRecoveryAndFailIfPending,
   recordWriterFor,
 } from '../../headless/outcome.js';
-import { applyCommand } from '../../sessions/resolve.js';
 import type { ContinueOpts, Resumed } from './types.js';
 
 export async function settleRequestedApply(args: {
@@ -38,10 +43,8 @@ export async function settleRequestedApply(args: {
     );
   }
   const settled = {
-    projectDir: opts.projectDir,
-    sessionId,
+    ref: { projectDir: opts.projectDir, sessionId, continueMode: invocationFlag(opts) },
     state,
-    json: opts.json === true,
     invocationSignal: args.invocationSignal,
   };
   if (action === 'discard') {
@@ -53,13 +56,19 @@ export async function settleRequestedApply(args: {
   const accepted = state.acceptedAsIs;
   if (action === 'apply' && accepted !== undefined) {
     throw cliError(
-      `Run ${sessionId} was accepted as is with ${acceptedCounts(accepted).phrase}; apply it as is with: ${applyCommand(sessionId, state)}`,
+      publication(
+        `Run ${sessionId} was accepted as is with ${acceptedCounts(accepted).phrase}; apply it as is with: `,
+        applyCommand(settled.ref, state, settled.ref.continueMode ?? '--json'),
+      ),
       1,
     );
   }
   if (action === 'apply-as-is' && accepted === undefined) {
     throw cliError(
-      `Run ${sessionId} was not accepted as is; apply it with: ${applyCommand(sessionId, state)}`,
+      publication(
+        `Run ${sessionId} was not accepted as is; apply it with: `,
+        applyCommand(settled.ref, state, settled.ref.continueMode ?? '--json'),
+      ),
       1,
     );
   }
@@ -84,15 +93,14 @@ export async function settleRequestedApply(args: {
 
 export async function settleReadyRun(
   input: {
-    projectDir: string;
-    sessionId: string;
+    ref: RunCommandRef;
     state: WorkflowState;
-    json: boolean;
     invocationSignal?: AbortSignal | undefined;
   } & ({ action: 'discard' } | { action: 'apply' | 'apply-as-is'; reviewNone: boolean }),
 ): Promise<WorkflowState | undefined> {
-  const { projectDir, sessionId, state, json } = input;
-  const ref = { projectDir, sessionId };
+  const { ref, state } = input;
+  const { projectDir, sessionId, continueMode } = ref;
+  const json = continueMode === '--json';
   const bus = createRecoveryBus({
     projectDir,
     sessionId,
@@ -119,7 +127,7 @@ export async function settleReadyRun(
   // Apply has no stop: a signal lets it finish and write its exit record, then the process exits.
   const apply = () =>
     runApplyAtRest({
-      wctx: { projectDir, sessionId, bus },
+      wctx: { ...ref, bus },
       state,
       reviewNone: input.reviewNone,
       overrideConfirmed: input.action === 'apply-as-is',
@@ -136,14 +144,14 @@ export async function settleReadyRun(
       process.stderr.write(
         `Restored ${countNoun(result.files.length, 'file')} in your checkout.\n`,
       );
-      emitReadyToApply(result.state, sessionId, recordWriterFor(!json));
+      emitReadyToApply(result.state, ref, continueMode ?? '--json', recordWriterFor(!json));
       return undefined;
     case 'review':
       process.stderr.write(
         `Your checkout changed files run ${sessionId} changed too; the merged result goes through its checks${input.reviewNone ? '' : ' and review'} again.\n`,
       );
       if (stopped) {
-        writeRunStopped(sessionId);
+        writeRunStopped(ref, continueMode);
         return undefined;
       }
       return result.state;
@@ -153,8 +161,9 @@ export async function settleReadyRun(
     case 'halted':
       emitRecoveryAndFailIfPending({
         state: result.state,
-        sessionId,
+        ...ref,
         reviewNone: input.reviewNone,
+        plain: continueMode === '--plain',
         writeRecord: recordWriterFor(!json),
       });
       throw cliError(`Apply of run ${sessionId} stopped.`, 1);

@@ -4,13 +4,15 @@
 
 ### Added
 
+- After three fix rounds, you can approve one more round, keep fixing until review passes, accept eligible changes, or end the run. The decision shows the findings, criteria and size of the remaining patch. It excludes files that a fix restored to their original contents. When you accept the result, the run records your acceptance and keeps the open findings.
+
 - CI can use `--allow-protected-writes` to approve the exact protected writes listed on the plan. Unconfirmed protected writes still halt the run.
 
 ### Changed
 
 - SPLITBRIEF supports Node 22 or newer.
 - Recovery lists replacement tools found on PATH and shows their last known readiness. The panel and headless output show when a tool still needs a check.
-- The quickstart now starts with one command. The guides explain current plan approval, checks and recovery.
+- The quickstart now starts with one command. The guides explain current plan approval, checks and recovery. The configuration guide explains how to select the Codex model that readiness shows.
 - Ctrl+P opens Commands. Ctrl+K deletes from the caret to the end of the current line.
 - Use `/queue` to read the queue summary, including when you pick it from the command palette. Type `/queue clear` or select `clear` to remove pending messages.
 - Older configs with `approval.allowed_paths` or `approval.allowedPaths` load with a notice to remove the key. Protected writes still require confirmation.
@@ -21,7 +23,7 @@
 - The transcript shows each plan’s goal, brief count, criteria count and file links together. Older runs show one link for each planning document.
 - Menu shortcuts stay visible while you type. Command lists align names and descriptions. Overlays keep their full height as you filter. Lists use the available rows before showing a scroll indicator. Command suggestions and confirmation panels span the full width of the input. Page Up and Page Down reveal the rest of a long confirmation.
 - Messages are centered above the input. They now look the same on Home, on the run screen, in Settings, in Setup and in the tool picker: a small box in the colour of the message, with ✗ for a failure and ⚠ for a refusal or a step you need to take. A long message drops the box for coloured edges before it is cut.
-- A long path in a message keeps its first folder and its file name instead of breaking in the middle of a folder name.
+- A long path in a message keeps its first folder and its file name instead of breaking in the middle of a folder name. When a project path wraps in an error message or a recovery command, it keeps its punctuation and Unicode characters.
 - "Tool check failed" and "Tools not checked" now show as that message above the input on Home, at every terminal size. While the first check runs, Home shows only "Checking your tools…" in a small box.
 - On a small terminal Home shows a one-row `splitbrief` heading where the logo does not fit, and the Recent sessions list uses it when that shows more sessions.
 - `start`, `spec`, `resume`, and `continue` show shorter lists of runner options in help.
@@ -33,6 +35,20 @@
 
 ### Fixed
 
+- You can paste printed continue commands from any folder, including when the project path needs shell escaping. Commands saved by scripts and hooks keep the current output mode. If another process blocks Discard, the restart command keeps your choice of terminal, plain text or JSON.
+- In a terminal, Resume and Continue open the result menu for a run ready to apply. They open a closed run for inspection.
+- If you stop just as a brief passes, Continue runs its scheduled review before starting the next brief.
+- After you change the BUILD seat, the transcript credits the seat that passed the brief.
+- The final review timer starts with each review call and stops between calls.
+- When headless review asks whether to keep fixing, even a long list of findings leaves each choice and its command visible. A long saved planner question also keeps its command for answering in the terminal.
+- When a headless run needs approval for a protected write, it gives you the command to open the recovery panel in a terminal.
+- After a stop or crash, recovery checks protected changes left by BUILD before retrying or skipping the brief. If it cannot identify the writer, you can decide what to keep. In an isolated workspace, End run backs up unresolved protected edits separately from the patch. In a checkout, it leaves them on disk.
+- A blocked package operation names the command and tells you to retry the brief without it.
+- Planning can continue when Command Code creates an empty profile. That new profile stays out of the run changes. Edits to an existing profile or a new profile with content still appear in the run changes.
+- Review includes changes to files whose names contain spaces, dollar signs or non-ASCII characters. Replacing a file with a symlink counts as one changed file.
+- Review no longer counts the line SPLITBRIEF adds to `.gitignore` as a run change, and it does not ask for a fix to an ignore rule that you changed before the run.
+- A private key quoted in the transcript keeps its first and last lines. The key itself stays masked.
+- The documentation index opens without a redirect loop.
 - Opening a saved run shows its own scroll indicators on the first frame.
 - Opening or starting a run, and typing a longer draft, no longer show the screen one row short for a moment. On a short terminal, a closed run's summary keeps its Crew row and its bottom edge from the first frame, with no blank row under it, also when the run opens with a saved draft of several lines. When a draft grows to a new line as you type, on a run or on Home, the screen makes room for it in the same frame.
 - The skills' `wait-attempt.sh --deadline` now stops the implementer and its child processes on Linux systems where `/bin/sh` is dash.
@@ -92,7 +108,7 @@
 - The run log records the exit code and diagnostic when a configured BUILD command exits nonzero with a recognized sign-in refusal or usage limit.
 - `continue` honors seat selection flags during fallback recovery. Choosing the halted runner retries it without recording a seat switch. Automatic switches keep the halted runner as the next fallback when it is a CLI runner.
 - Base checks finish before briefs start, so checks can reuse the same local port.
-- Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting.
+- Headless runs continue automatic seat recovery while halt hooks run, then wait for halt and error hooks before exiting. Retrying an interrupted Apply also waits for its trusted halt hooks, even when Apply succeeds.
 - Readiness explains when a seat reaches its total time limit before or at the same time as its idle limit. Warnings show sub-second limits in milliseconds, and `doctor --json` and `start --json` include both exact limits in milliseconds.
 - The halt panel wraps planner failure and quota headlines, keeps action names readable, and shows the full PLAN and REVIEW failure headline with the attempt count at 80 columns.
 - The Skip brief warning takes less space on short terminals, leaving more room for the brief's files below a long question.
@@ -194,7 +210,7 @@
 - Continue checks the replacement before switching seats and explains any refusal. Recovery stays pending if the replacement cannot run, you stop before the save, or another edit changes the seat during the save.
 - An interactive seat switch stops on `SIGTERM` while waiting for runner trust, leaving the switch available to retry.
 - After a seat switch saves the new seat, Ctrl+C lets SPLITBRIEF finish recording the switch before it stops.
-- Stop messages keep credentials out of the run label and continue command.
+- Stop messages mask credentials in the run label. Printed recovery commands keep the actual project folder, even when its name resembles a credential. The transcript masks credentials in surrounding text, including across changes in text style.
 - On Linux, SPLITBRIEF warns when Claude Code's sandbox packages are missing and shows how to install them. The run can still start.
 - A standalone `review` exits `2` after saving and printing a blocking verdict and exits `1` if it cannot complete. A failed `doctor --probe-seat` exits `1`.
 - Insert a line break in a draft or planner answer with Ctrl+J, Alt+Enter, or a backslash followed by Enter.
@@ -216,7 +232,7 @@
 - The runner picker keeps tool names and sign-in status readable at narrow widths. A refused config edit names the field to remove.
 - Clear Context length, Prompt budget or Test command in Settings and press Enter to restore `auto`.
 - The closed run summary shows the findings that blocked review. Queued messages show whether they reached a seat, and the brief count appears during Build.
-- If Skip brief finds a moved project, the run screen shows where the run started and offers End run.
+- If you move a project, Continue and Skip brief show the original folder. Quit also names that folder. The run history keeps the reason and shows the refusal once. A symlink at the old location leaves recovery pending. Move the project back to continue, or choose End run.
 - Paused runs show the Enter key to continue. The consult status tells you when the planner starts answering.
 - Delivered messages keep a label, and narrow summary folds put blocking findings ahead of files and notes.
 - Terminal editors get the terminal when you edit a plan or show a diff. Graphical editors keep the workflow visible and show what happens when you close the file or quit the app.
@@ -230,7 +246,7 @@
 - Short closed summaries keep the Session row when the header already names the tools. Compact crew lines use consistent tool names.
 - The run screen gives old draft removal a short notice and keeps the details in the transcript. Long file notices keep more of the message.
 - List scrollbars in Help, Settings, Skills and other lists start below the "↑ more" mark and reach the last row at the end of the list.
-- The run screen no longer says "Waiting for the consult answer" while BUILD works on a brief after a consult. When you continue a brief that a stop interrupted, the screen shows that BUILD works on it again, also when the stop came during its checks.
+- After a consult answers, the run screen shows when BUILD is between calls, retries the brief or runs a check. When you continue an interrupted brief, the screen shows BUILD working again, including after a stop during its checks.
 - On the plan card and in the transcript, every file path that fits on one line is a link, also when it starts a wrapped line. A path that wraps across lines is plain text, also in a table cell or an indented code line. Before, a part of it could link to a file that does not exist.
 - After you press Esc while Apply writes to your checkout, the key legend no longer offers `esc home`. The screen goes home when Apply finishes, and another Esc changes nothing.
 - When a graphical editor opens your plan or a run diff, the note that tells you to close the file or quit the app now stays until you do, or until you answer the plan card. Before, it went after about 3 seconds while the editor was still open.

@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { RecoveryActionSchema, RecoveryReasonSchema } from '../../../core/schemas/enums.js';
 import { TaskIdSchema } from '../../../core/schemas/task.js';
 import { StepRefSchema } from '../../../core/schemas/run-step.js';
-import { RecoveryIssueSchema } from '../../../core/schemas/recovery/schemas.js';
+import {
+  RecoveryIssueSchema,
+  UnconfirmedWorkspaceWritesGateSchema,
+} from '../../../core/schemas/recovery/schemas.js';
 import { CREW_SEAT_IDS } from '../../../core/crew/identity.js';
 import { phaseEvent, stringArray, taskIdArray } from './fields.js';
 
@@ -37,7 +40,9 @@ export const RecoveryEventSchemas = [
     reason: RecoveryReasonSchema,
     action: RecoveryActionSchema,
     seat: recoverySeat,
+    code: z.string().optional(),
     message: z.string(),
+    gate: UnconfirmedWorkspaceWritesGateSchema.optional(),
   }),
   phaseEvent('recovery_resolved').extend({
     issueId: z.string(),

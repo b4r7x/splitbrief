@@ -46,14 +46,17 @@ const STOP_WORDS: Record<StopKind, string> = {
 };
 
 /** The one word a run's state spells, on every surface that names it. */
-export function sessionStatusWord(session: Pick<Session, 'status' | 'stop' | 'apply'>): string {
-  if (session.apply === 'ready') return 'ready to apply';
+export function sessionStatusWord(
+  session: Pick<Session, 'status' | 'stop' | 'apply' | 'acceptedBy'>,
+): string {
+  if (session.apply === 'ready')
+    return session.acceptedBy === 'user' ? 'accepted by you · ready to apply' : 'ready to apply';
   if (session.apply === 'applied') return 'applied';
   if (session.apply === 'undone') return 'apply undone';
   if (session.apply === 'discarded') return 'discarded';
   switch (session.status) {
     case 'complete':
-      return 'complete';
+      return session.acceptedBy === 'user' ? 'accepted by you' : 'complete';
     case 'ended':
       return 'ended';
     case 'open':
@@ -65,7 +68,7 @@ export function sessionStatusWord(session: Pick<Session, 'status' | 'stop' | 'ap
   }
 }
 
-function statusIcon(session: Pick<Session, 'status' | 'stop' | 'apply'>): string {
+function statusIcon(session: Pick<Session, 'status' | 'stop' | 'apply' | 'acceptedBy'>): string {
   if (session.apply === 'ready') return glyph('statusOpen');
   if (session.apply === 'applied') return glyph('stageDone');
   if (session.apply === 'undone' || session.apply === 'discarded') return glyph('statusCancelled');
@@ -85,7 +88,7 @@ function statusIcon(session: Pick<Session, 'status' | 'stop' | 'apply'>): string
 }
 
 function statusColor(
-  session: Pick<Session, 'status' | 'stop' | 'apply'>,
+  session: Pick<Session, 'status' | 'stop' | 'apply' | 'acceptedBy'>,
   theme: SessionDisplayColors,
 ): string | undefined {
   if (session.apply === 'ready') return theme.accent;
@@ -98,7 +101,7 @@ function statusColor(
 }
 
 export function getSessionStatusDisplay(
-  session: Pick<Session, 'status' | 'stop' | 'apply'>,
+  session: Pick<Session, 'status' | 'stop' | 'apply' | 'acceptedBy'>,
   theme: SessionDisplayColors,
 ): SessionStatusDisplay {
   return {

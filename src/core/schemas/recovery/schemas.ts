@@ -9,6 +9,7 @@ import {
   RecoveryStatusSchema,
   type RecoveryAction,
 } from '../enums.js';
+import { TriageResultSchema } from '../review/verdict.js';
 import { TaskIdSchema } from '../task.js';
 import { ImplementerProfileNameSchema } from '../runner/implementer.js';
 import { CREW_SEAT_IDS } from '../../crew/identity.js';
@@ -164,6 +165,7 @@ export const RecoveryIssueSchema = z.preprocess(
       resetAt: z.string().optional(),
       switchSeat: SwitchSeatOfferSchema.optional(),
       facts: z.record(z.string(), RecoveryFactSchema).optional(),
+      proposedFix: TriageResultSchema.optional(),
       availableActions: z.array(RecoveryActionSchema).min(1),
       recommendedAction: RecoveryActionSchema,
       selectedAction: RecoveryActionSchema.optional(),
@@ -180,6 +182,15 @@ export const RecoveryIssueSchema = z.preprocess(
     .overwrite((issue) => ({ ...issue, recommendedAction: eligibleRecoveryRecommendation(issue) })),
 );
 
+export const UnconfirmedWorkspaceWritesGateSchema = z
+  .object({
+    kind: z.literal('unconfirmed-workspace-writes'),
+    dir: z.string().min(1),
+    files: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+
+export type UnconfirmedWorkspaceWritesGate = z.infer<typeof UnconfirmedWorkspaceWritesGateSchema>;
 export type RecoveryFact = z.infer<typeof RecoveryFactSchema>;
 export type SeatSwapCandidate = z.infer<typeof SeatSwapCandidateSchema>;
 export type SeatSwapOfferCandidate = z.infer<typeof SeatSwapOfferCandidateSchema>;

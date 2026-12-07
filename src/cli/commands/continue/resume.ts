@@ -1,3 +1,10 @@
+import { errorText } from '../../../utils/format/errors.js';
+import type { SessionRef } from '../../../core/types/session-ref.js';
+import {
+  invocationFlag,
+  headlessFlag,
+  type HeadlessFlag,
+} from '../../../core/recovery/resume-command.js';
 import { createElement } from 'react';
 import { panelModel } from '../../../components/preparation-problem.js';
 import { openApprovalPrompt } from '../../../stores/prompts/approval.js';
@@ -90,7 +97,7 @@ export async function openRunViewer(
     if (owner.kind === 'stale') {
       throw cliError(`session process ${owner.pid} exists but is unresponsive — kill it first`, 1);
     }
-    throw cliError(sessionError.stillActive(ref.sessionId).message, 1);
+    throw cliError(errorText(sessionError.stillActive(ref, invocationFlag(opts))), 1);
   }
 
   bootstrapObserverStores(ref.projectDir, opts);
@@ -164,7 +171,8 @@ export async function ensureHeadlessHooksTrusted(
 }
 
 export async function withRunStop<T>(
-  sessionId: string,
+  ref: SessionRef,
+  mode: HeadlessFlag | undefined,
   work: (signal: AbortSignal) => Promise<T>,
 ): Promise<T | undefined> {
   const { stopped, value } = await withHeadlessStop(async (signal) => {
@@ -172,7 +180,7 @@ export async function withRunStop<T>(
       return await work(signal);
     } catch (cause) {
       if (!signal.aborted || cause !== signal.reason) throw cause;
-      writeRunStopped(sessionId);
+      writeRunStopped(ref, mode);
       return undefined;
     }
   });
@@ -192,7 +200,7 @@ export async function resumeSavedSession(
   const deps = { ...defaultResumeTailDeps, ...(args.deps ?? {}) };
   // The caller must pass the result of loadState. That seam is the only place
   // allowed to validate or promote persisted state.
-  assertResumableState(args.state, sessionId);
+  assertResumableState(args.state, args, headlessFlag(opts.plain));
   assertResumeTerminal(opts);
   const { state, seatSwitch } = args;
   if (seatSwitch === undefined) {
@@ -263,7 +271,8 @@ export async function resumeSavedSession(
     return;
   }
 
-  const switched = seatSwitch === undefined ? undefined : await withRunStop(sessionId, initial);
+  const switched =
+    seatSwitch === undefined ? undefined : await withRunStop(ref, invocationFlag(opts), initial);
   if (seatSwitch !== undefined && switched === undefined) return;
   const brief = briefPosition(state);
   console.log(

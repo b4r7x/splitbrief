@@ -289,6 +289,19 @@ describe('a run with a workspace', () => {
     ).toMatchObject({ preExisting: [] });
   });
 
+  it('shows the user acceptance as the outcome of a checkout run', () => {
+    const state = makeWorkflowState({
+      phase: 'complete',
+      reviewStatus: 'failed',
+      acceptedAsIs: { at: CLOSED_AT, findings: ['F1'] },
+    });
+    const view = derive(readySummary(), {
+      status: deriveRunStatus({ state, liveness: 'not-alive', reviewNone: false }),
+      hydration: { kind: 'loaded', state },
+    });
+    expect(outcomeLineSpans(view, 80)[0]?.text).toBe('Accepted by you');
+  });
+
   it("carries the accept as is and its owner's note from the run's state", () => {
     const state = makeWorkflowState({
       phase: 'complete',

@@ -1242,7 +1242,7 @@ describe('createRecoveryDriver', () => {
     expect(feedbackStore.get().message).toContain('Run ended');
   });
 
-  it('accept as is stops a checkout run without changing its failed review', async () => {
+  it('accept as is closes a checkout run and saves the accepted review status', async () => {
     const { prepared, state } = setupFailedReview();
     const halted: WorkflowState = {
       ...state,
@@ -1266,9 +1266,9 @@ describe('createRecoveryDriver', () => {
     expect(feedbackAtPrompt).toHaveLength(1);
     expect(result.shouldRun).toBe(false);
     expect(result.state?.acceptedAsIs).toBeDefined();
-    expect(result.state?.reviewStatus).toBe('failed');
+    expect(result.state?.reviewStatus).toBe('accepted');
     expect(result.state?.pendingRecovery).toBeUndefined();
-    expect(loadState(prepared.session.ref)?.reviewStatus).toBe('failed');
+    expect(loadState(prepared.session.ref)?.reviewStatus).toBe('accepted');
     expect(recoveryNoticeStore.get().open).toBe(false);
     expect(feedbackStore.get().message).toContain('Run closed');
   });

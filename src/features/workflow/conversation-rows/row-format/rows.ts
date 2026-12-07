@@ -4,7 +4,7 @@ import type {
   ConversationRowSegment,
   ConversationRowTone,
 } from '../types.js';
-import { sanitizeRowDisplayText } from './text.js';
+import { sanitizeRowDisplayText, sanitizeSegment } from './text.js';
 
 export interface RowInput {
   key: string;
@@ -31,9 +31,6 @@ export function segmentedRow(
   return {
     key,
     kind,
-    segments: segments.map((segment) => ({
-      ...segment,
-      text: sanitizeRowDisplayText(segment.text),
-    })),
+    segments: segments.map(sanitizeSegment),
   };
 }

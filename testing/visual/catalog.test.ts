@@ -389,6 +389,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('renders the review fix question at normal and short terminal sizes', () => {
+  const scenario = findVisualScenario('workflow-review-fix-question');
+  expect(scenario?.viewports.map(({ cols, rows }) => `${cols}x${rows}`)).toEqual(
+    expect.arrayContaining(['80x24', '60x18']),
+  );
+});
+
 describe('copy completion scenarios', () => {
   const ids = ['workflow-command-argument', 'workflow-copy-target-completion'];
 

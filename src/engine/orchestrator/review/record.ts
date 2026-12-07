@@ -53,6 +53,7 @@ export function recordReview(input: {
   bus: EventBus;
   live: ReviewStatePort;
   cadence: 'final' | 'task';
+  patchStats: NonNullable<ReviewRecord['patchStats']>;
   scope: ReviewScope;
   verdict: ReviewVerdict;
   outcome: ReviewOutcome;
@@ -66,6 +67,7 @@ export function recordReview(input: {
   const setAside = setAsideInputs(live.get().pendingTriage?.inputs ?? [], fixWork);
   const record: ReviewRecord = {
     scope: input.cadence,
+    patchStats: input.patchStats,
     cycle: fixCyclesOf(live.get()).used,
     verdict: input.verdict,
     outcome: outcome.kind,

@@ -1,3 +1,4 @@
+import { ReviewRecordSchema } from '../../../../core/schemas/workflow/review-record.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 import { readActiveRunner } from '../../../../core/config/accessors/active-runner.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -410,7 +411,7 @@ describe('review answer follower', () => {
       fixWork,
     });
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('F1: Preserve the error');
+    expect(prompts[0]).toContain('Preserve the error');
     expect(result.next).toBe('stop');
     expect(result.state.phase).toBe('complete');
     expect(result.state.completedAt).toEqual(expect.any(String));
@@ -1079,6 +1080,152 @@ describe('the review that judges a fix cycle', () => {
     return { ...result, events, ref };
   }
 
+  it.each(['fix-once', 'keep-fixing', 'accept-as-is', 'end-run'] as const)(
+    'parks exactly before the fourth fix round and applies %s on the saved state',
+    async (action) => {
+      const proposal = fixTask('T900', 'F1');
+      const state = triaged(
+        reviewed(
+          {
+            ...runState('final-review'),
+            workspace: undefined,
+            fixCycles: { used: 5, briefed: 3, notes: [] },
+          },
+          'fail',
+        ),
+        proposal,
+      );
+      const halted = await follow(state, proposal);
+      expect(halted.next).toBe('stop');
+      expect(halted.state.tasks).toHaveLength(1);
+      expect(halted.state.pendingRecovery?.availableActions).toEqual([
+        'fix-once',
+        'keep-fixing',
+        'accept-as-is',
+        'end-run',
+      ]);
+      const saved = loadState(halted.ref);
+      if (!saved) throw new Error('Missing halted run');
+      const { bus } = makeBusRecorder();
+      const answered = await applyRecoveryAction({ ...halted.ref, bus, state: saved, action });
+      expect(answered.ok).toBe(true);
+      if (action === 'end-run') {
+        expect(answered.state.closed?.as).toBe('ended');
+      } else if (action === 'accept-as-is') {
+        expect(answered.state.reviewStatus).toBe('accepted');
+        expect(answered.state.acceptedAsIs?.findings).toEqual([F1.text]);
+        expect(answered.state.review?.verdict.findings).toContainEqual(F1);
+      } else {
+        const resumed = loadState(halted.ref);
+        if (!resumed) throw new Error('Missing saved decision');
+        const callbacks = makeCallbacks().callbacks;
+        const next = await followPendingReview({
+          state: resumed,
+          callbacks,
+          wctx: makeWctx({ ...halted.ref, bus, callbacks }),
+          candidate: undefined,
+          setTrackedState: vi.fn(),
+        });
+        expect(next?.next).toBe('fix');
+        if (!next) throw new Error('Missing fix round');
+        expect(next.state.fixCycles?.briefed).toBe(4);
+        const again = await follow(
+          reviewed(finishCycle(next.state), 'fail', undefined, { ...F1, id: 'F2' }),
+          fixTask('T901', 'F2'),
+        );
+        expect(again.next).toBe(action === 'fix-once' ? 'stop' : 'fix');
+      }
+    },
+  );
+
+  it('counts only rounds with briefs and keeps a task review ineligible for acceptance', async () => {
+    const proposal = fixTask('T900', 'F1');
+    async function followTaskReview(briefed: number) {
+      const state = taskReviewed(
+        {
+          ...runState('implementing'),
+          fixCycles: { used: 5, briefed, notes: [] },
+        },
+        'T001',
+      );
+      return follow(triaged(state, proposal), proposal);
+    }
+    const third = await followTaskReview(2);
+    expect(third.next).toBe('fix');
+    expect(third.state.fixCycles?.briefed).toBe(3);
+    const fourth = await followTaskReview(3);
+    expect(fourth.next).toBe('stop');
+    expect(fourth.state.pendingRecovery?.availableActions).toEqual([
+      'fix-once',
+      'keep-fixing',
+      'end-run',
+    ]);
+  });
+
+  it('resumes one approved round after its briefs reached disk before its counter', async () => {
+    const ref = setupProject();
+    const proposal = fixTask('T900', 'F1');
+    const original = reviewed(runState('final-review'), 'fail');
+    const inserted = makeTask({ id: 'T002', fix: { cycle: 4, findings: [] } });
+    const state = {
+      ...original,
+      tasks: [...original.tasks, inserted],
+      pendingTriage: { inputs: [], approvedFix: proposal },
+      fixCycles: { used: 3, briefed: 3, notes: [] },
+    };
+    saveState(ref, state);
+    const saved = loadState(ref);
+    if (!saved) throw new Error('Missing saved fix');
+    const callbacks = makeCallbacks().callbacks;
+    const result = await followPendingReview({
+      state: saved,
+      callbacks,
+      wctx: makeWctx({ ...ref, callbacks }),
+      candidate: undefined,
+      setTrackedState: vi.fn(),
+    });
+    expect(result?.state.tasks.map((task) => task.id)).toEqual(['T001', 'T002']);
+    expect(result?.state.fixCycles?.briefed).toBe(4);
+  });
+
+  it('opens a saved byte-only review with the unavailable-size note', async () => {
+    const base = reviewed(runState('final-review'), 'fail');
+    const review = ReviewRecordSchema.parse({
+      ...base.review,
+      patchSize: { files: 1, bytes: 190 },
+    });
+    const result = await follow(
+      { ...base, review, fixCycles: { used: 3, briefed: 3, notes: [] } },
+      fixTask('T900', 'F1'),
+    );
+    expect(result.state.pendingRecovery?.details).toContain(
+      'Patch size unavailable for this saved review.',
+    );
+  });
+
+  it('shows the criterion result after verification in the fix round question', async () => {
+    const proposal = fixTask('T900', 'F1');
+    const base = reviewed(runState('final-review'), 'fail');
+    const review = base.review;
+    if (!review) throw new Error('Missing review');
+    const result = await follow(
+      {
+        ...base,
+        fixCycles: { used: 3, briefed: 3, notes: [] },
+        review: {
+          ...review,
+          verdict: {
+            ...review.verdict,
+            criteria: [{ id: 'C1', status: 'unverified', evidence: 'Handle empty input' }],
+          },
+          verification: [{ id: 'criterion:C1', status: 'pass', output: 'verified' }],
+        },
+      },
+      proposal,
+    );
+    expect(result.state.pendingRecovery?.details).toContain('C1 (pass): Handle empty input');
+  });
+
   const diagnosis = 'The fix brief edits the wrong file';
   const guidance: ConsultAnswer = {
     answer: {
@@ -1098,7 +1245,7 @@ describe('the review that judges a fix cycle', () => {
     return finishCycle(result.state);
   }
 
-  function runState(phase: 'final-review' | 'complete'): WorkflowState {
+  function runState(phase: 'final-review' | 'complete' | 'implementing'): WorkflowState {
     return {
       ...makeImplState([makeTask({ id: 'T001', status: 'done' })], {
         changedFilesBaseline: { ...RUN_BASELINE },
@@ -3065,7 +3212,7 @@ describe('runScheduledReview saved recovery', () => {
         bus,
       });
       expect(accepted.ok).toBe(true);
-      expect(accepted.state.reviewStatus).toBe('failed');
+      expect(accepted.state.reviewStatus).toBe('accepted');
       expect(
         deriveRunStatus({ reviewNone: false, state: accepted.state, liveness: 'not-alive' }).kind,
       ).toBe(kind === 'worktree' ? 'ready-to-apply' : 'closed');

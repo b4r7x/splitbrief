@@ -9,7 +9,7 @@ import type { WorkflowContext, WorkflowSinks } from '../types.js';
 import type { SteeringPort } from '../../calls/steering.js';
 import { runInProcessScope, type ProcessScope } from '../../../lib/process/registry.js';
 
-export type InstallQueueHandlerOpts = Pick<WorkflowContext, 'modelCache'> & {
+export type InstallQueueHandlerOpts = Pick<WorkflowContext, 'modelCache' | 'continueMode'> & {
   processScope: ProcessScope;
   projectDir: string;
   workspaceDir?: string | undefined;
@@ -28,6 +28,7 @@ export type InstallQueueHandlerOpts = Pick<WorkflowContext, 'modelCache'> & {
 export function installQueueHandler(opts: InstallQueueHandlerOpts): void {
   const serialize = createWriteSequencer();
   const submit = createQueueHandler({
+    continueMode: opts.continueMode,
     projectDir: opts.projectDir,
     workspaceDir: opts.workspaceDir,
     sessionId: opts.sessionId,

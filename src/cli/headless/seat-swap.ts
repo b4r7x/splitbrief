@@ -1,3 +1,4 @@
+import { headlessFlag } from '../../core/recovery/resume-command.js';
 import type { CLIOverrides } from '../../core/config/runtime/overrides/schema.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import {
@@ -25,6 +26,7 @@ export async function takeAutomaticSeatSwap(
   const auto = before?.pendingRecovery?.switchSeat?.auto;
   if (before === null || auto === undefined || run.onSeatDown === 'halt') return false;
   const swapped = await applyOfferedSeatSwap({
+    continueMode: headlessFlag(run.plain),
     choice: { candidate: auto.candidate, policy },
     ...run.ref,
     bus: recoveryBus(run),
@@ -49,9 +51,9 @@ export async function takeAutomaticSeatSwap(
     if (signal.aborted) return true;
     emitRecoveryAndFailIfPending({
       state: after,
-      sessionId: run.ref.sessionId,
+      ...run.ref,
       reviewNone: resolveReviewCadence(run.prepared.config) === 'none',
-      writeRecord: run.writeRecord,
+      plain: run.plain,
     });
   }
   return false;

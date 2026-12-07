@@ -13,7 +13,7 @@ import { publishError } from '../../../../src/engine/orchestrator/publish/notice
 import { makeHaltedState, makeImplState } from '../../../helpers/factories/workflow-state.js';
 import { publishHaltedBriefStart } from '../../../helpers/events/task.js';
 import { makeTask } from '../../../helpers/factories/task.js';
-import { VISUAL_WORKFLOW_SESSION_ID } from '../screen-fixtures.js';
+import { VISUAL_FIXTURE_PROJECT_DIR, VISUAL_WORKFLOW_SESSION_ID } from '../screen-fixtures.js';
 import type { RecoveryIssue } from '../../../../src/core/schemas/recovery/schemas.js';
 import type { WorkflowState } from '../../../../src/core/schemas/workflow/state.js';
 import { reviewChangeFile } from '../../../../src/core/paths.js';
@@ -57,10 +57,9 @@ export const reviewContractProjection: WorkflowFixtureProjection = {
       publishError({ bus, phase: 'final-review', message: reviewContractErrorMessage });
       publishRecoveryPrompted(
         { bus, phase: 'final-review' },
-        VISUAL_WORKFLOW_SESSION_ID,
+        { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: VISUAL_WORKFLOW_SESSION_ID },
         reviewContractRecoveryIssue,
         { kind: 'review', cycle: 0 },
-        false,
       );
     });
   },

@@ -1,4 +1,3 @@
-import { retentionError } from '../../../engine/orchestrator/isolation/retention.js';
 import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { RunStatus } from '../../../core/sessions/run/status.js';
 import { describe, expect, it } from 'vitest';
@@ -204,6 +203,15 @@ describe('openRunByline', () => {
         status: { kind: 'ready-to-apply', override: true },
       }),
     ).toBe('Ready to apply as is · pick Apply as is, Show diff or Discard');
+  });
+
+  it('names the user who accepted the run while Apply still waits', () => {
+    expect(
+      openRunByline({
+        ...OPEN,
+        status: { kind: 'ready-to-apply', override: true, acceptedBy: 'user' },
+      }),
+    ).toBe('Accepted by you · pick Apply as is, Show diff or Discard');
   });
 
   it('names the two rows of the confirmation while Apply as is asks', () => {
@@ -881,10 +889,11 @@ it('directs a moved project back to its original folder or End run', () => {
       stop: { kind: 'stopped', on: { kind: 'failed' } },
       resumeAt: { kind: 'brief', taskId: taskId('T002'), attempt: 0 },
     },
-    failure: retentionError.moved('/projects/original').message,
+    failure: null,
     wait: null,
     planCard: false,
     continuable: false,
+    projectMoved: true,
     now: NOW,
     width: WIDE,
   });

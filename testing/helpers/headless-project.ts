@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createTempDir } from '#testing/helpers/temp-dir.js';
+import { createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { preparedGates, testCliSeats } from '#testing/helpers/runner-gate.js';
 import { SPLITBRIEF_DIR, CONFIG_FILE } from '../../src/core/paths.js';
@@ -86,7 +86,7 @@ export function writeMinimalHeadlessConfigYaml(
 }
 
 export function createHeadlessGitProject(tempPrefix: string): string {
-  const projectDir = createTempDir(tempPrefix);
+  const projectDir = createTempProjectDir(tempPrefix);
   createTestGitRepo(projectDir);
   return projectDir;
 }

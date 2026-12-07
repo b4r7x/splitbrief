@@ -3253,14 +3253,13 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
           publishError({ bus, phase: 'implementing', message: issue.message });
           publishRecoveryPrompted(
             { bus, phase: 'implementing' },
-            OVERLAY_SESSION_ID,
+            { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: OVERLAY_SESSION_ID },
             issue,
             {
               kind: 'brief',
               taskId: taskId('T001'),
               attempt: 0,
             },
-            false,
           );
           publishInfo({
             bus,
@@ -3295,7 +3294,7 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
           });
           publishRecoveryPrompted(
             { bus, phase: 'implementing' },
-            OVERLAY_SESSION_ID,
+            { projectDir: VISUAL_FIXTURE_PROJECT_DIR, sessionId: OVERLAY_SESSION_ID },
             buildApprovalDeniedRecoveryIssue({
               id: 'rec_visual_stop_denial',
               task: makeTask({
@@ -3310,7 +3309,6 @@ export const overlayFixtureRegistry: FixtureRegistry = new Map([
               createdAt: new Date(STOP_SHEET_TS + 5_020).toISOString(),
             }),
             { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
-            false,
           );
           // The halt's panel asks the operator, as the recovery driver leaves it.
           recoveryNoticeStore.ask(true);

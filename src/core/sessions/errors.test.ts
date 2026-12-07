@@ -21,20 +21,26 @@ describe('sessionError factories', () => {
 
 describe('sessionError.isStillActive', () => {
   test('matches stillActive factory output', () => {
-    expect(sessionError.isStillActive(sessionError.stillActive('sess-1'))).toBe(true);
+    expect(
+      sessionError.isStillActive(
+        sessionError.stillActive({ projectDir: '/project', sessionId: 'sess-1' }),
+      ),
+    ).toBe(true);
     expect(sessionError.isStillActive(sessionError.invalidData('id', 'why'))).toBe(false);
   });
 });
 
 describe('a run another window still runs', () => {
   test('gives one text to every refusal', () => {
-    const text = stillRunningText('2026-11-06-a');
+    const text = stillRunningText({ projectDir: '/project', sessionId: '2026-11-06-a' });
     expect(text.summary).toBe('Run 2026-11-06-a is still running.');
-    expect(text.fix).toBe(
-      "Stop it in the window that runs it, then run 'splitbrief continue 2026-11-06-a'.",
+    expect(String(text.fix)).toBe(
+      "Stop it in the window that runs it, then run 'splitbrief continue 2026-11-06-a --project /project'.",
     );
-    expect(sessionError.stillActive('2026-11-06-a').message).toBe(
-      "Run 2026-11-06-a is still running. Stop it in the window that runs it, then run 'splitbrief continue 2026-11-06-a'.",
+    expect(
+      sessionError.stillActive({ projectDir: '/project', sessionId: '2026-11-06-a' }).message,
+    ).toBe(
+      "Run 2026-11-06-a is still running. Stop it in the window that runs it, then run 'splitbrief continue 2026-11-06-a --project /project'.",
     );
   });
 });

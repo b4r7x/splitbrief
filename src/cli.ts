@@ -20,7 +20,9 @@ import { valueTakingFlags } from './cli/options/workflow.js';
 import { HELP_EXAMPLES } from './cli/help-examples.js';
 import { watchSlowProbeLines } from './cli/slow-probe-line.js';
 import { installProcessStop } from './cli/render/process-lifecycle.js';
-import { toErrorMessage } from './utils/format/errors.js';
+import { errorText } from './utils/format/errors.js';
+import { publishTerminalDiagnostic } from './utils/display-text/diagnostic.js';
+import { publicationRecord } from './utils/display-text/publication.js';
 import { createLogger } from './lib/logger.js';
 import { getSplitbriefVersion } from './core/version.js';
 import { SPLITBRIEF_IDENTITY } from './core/identity.js';
@@ -75,13 +77,16 @@ main().catch((err) => {
     process.exitCode = err.exitCode;
     return;
   }
-  const message = toErrorMessage(err, { preserveLineBreaks: true });
+  const message = publishTerminalDiagnostic(errorText(err), { preserveLineBreaks: true });
   // No-op for a fatal before the logger starts. canonicalizeProjectDir starts it at the git
   // repository root only: configuring from cwd would create .splitbrief outside the project.
-  createLogger('cli').error('fatal', {
-    message,
-    stack: err instanceof Error ? err.stack : undefined,
-  });
+  createLogger('cli').error(
+    'fatal',
+    publicationRecord({
+      message,
+      stack: err instanceof Error ? err.stack : undefined,
+    }),
+  );
   const theme = plainTheme();
   console.error(`${paint(theme.error, 'Error:')} ${message}`);
   process.exit(isCliError(err) ? err.exitCode : 1);

@@ -21,7 +21,7 @@ import { writeWithFs } from '#testing/helpers/atomic-file-system.js';
 import { SECURE_FILE_MODE } from '../../../src/lib/fs/secure.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { sessionsRoot } from '../../../src/core/paths.js';
-import { publicSessionReference } from '../../../src/core/sessions/id.js';
+import { publicSessionReference } from '../../../src/core/sessions/public-reference.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import {
   readSeatIdentities,

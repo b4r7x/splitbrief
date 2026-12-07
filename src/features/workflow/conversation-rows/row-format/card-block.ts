@@ -1,9 +1,18 @@
+import { SOFT_SEP } from '../../../../core/separators.js';
+import {
+  fieldPublication,
+  isPublication,
+  publication,
+  publicationRecord,
+  slicePublication,
+  type Publication,
+} from '../../../../utils/display-text/publication.js';
 import {
   truncateTerminalDisplayText,
   truncateTerminalDisplayTextMiddle,
 } from '../../../../utils/display-text/truncate.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
-import { wrapPathAware } from '../../../../utils/display-text/wrap.js';
+import { wrapPathAwareLine } from '../../../../utils/display-text/wrap.js';
 import { wrapWidthFor } from './markers.js';
 import type {
   ConversationRow,
@@ -12,10 +21,9 @@ import type {
   ConversationRowTone,
 } from '../types.js';
 import { segmentedRow } from './rows.js';
-import { sanitizeRowDisplayText } from './text.js';
+import { publishRowDisplayText, sanitizeRowDisplayText } from './text.js';
 
 const CARD_MIN_WIDTH = 10;
-const LEADING_CARD_SEPARATOR = /^·(?:\s+|$)/u;
 const LIST_ITEM = /^- /;
 const LIST_ITEM_HANG = '  ';
 
@@ -103,36 +111,44 @@ function fittedCardHeaderSegments(input: {
   return segments;
 }
 
-// A soft wrap can move a list separator to the next row; explicit lines keep their text. A `- `
-// list item hangs its wrapped rows under its text, so each item reads as one.
-function wrappedCardBodyLines(text: string, width: number): string[] {
-  return text.split('\n').flatMap((sourceLine) => {
-    const hang = LIST_ITEM.test(sourceLine) ? LIST_ITEM_HANG : '';
-    const wrapped = wrapPathAware(sourceLine, Math.max(1, width - hang.length)).split('\n');
-    const lines: string[] = [];
-
-    for (const [index, line] of wrapped.entries()) {
-      if (index === 0) {
-        lines.push(line);
-        continue;
-      }
-
-      const continuation = line.replace(LEADING_CARD_SEPARATOR, '');
-      if (continuation === line) {
-        lines.push(`${hang}${line}`);
-        continue;
-      }
-
-      const previousIndex = lines.length - 1;
-      const previous = lines[previousIndex];
-      if (previous?.endsWith(' ')) {
-        lines[previousIndex] = previous.slice(0, -1);
-      }
-      if (continuation.length > 0) lines.push(`${hang}${continuation}`);
-    }
-
-    return lines;
-  });
+// A soft wrap drops a prose separator. A project path keeps its punctuation.
+function wrappedCardBodyLines(
+  source: string | Publication,
+  width: number,
+): (string | Publication)[] {
+  let sourceStart = 0;
+  return String(source)
+    .split('\n')
+    .flatMap((sourceLine) => {
+      const hang = LIST_ITEM.test(sourceLine) ? LIST_ITEM_HANG : '';
+      const lineSource = slicePublication(source, sourceStart, sourceStart + sourceLine.length);
+      const lines: (string | Publication)[] = [];
+      let current: string | Publication | undefined;
+      wrapPathAwareLine(
+        lineSource,
+        width - hang.length,
+        (span, start, endsRow) => {
+          const piece = slicePublication(lineSource, start, start + span.length);
+          current =
+            current === undefined
+              ? piece
+              : typeof current === 'string' && typeof piece === 'string'
+                ? current + piece
+                : publication(current, piece);
+          if (!endsRow) return;
+          const row = current;
+          current = undefined;
+          if (hang && lines.length > 0) {
+            lines.push(isPublication(row) ? publication(hang, row) : hang + row);
+          } else {
+            lines.push(row);
+          }
+        },
+        { dropSeparator: SOFT_SEP.trim() },
+      );
+      sourceStart += sourceLine.length + 1;
+      return lines;
+    });
 }
 
 // Segments pass through whole. Re-mapping them field by field is how a caller's href reached the
@@ -151,24 +167,25 @@ function cardBodySegments(body: CardBodyLineInput): ConversationRowSegment[] {
 
 function cardBodyRowSegments(
   segments: ConversationRowSegment[],
-  wrappedText: string,
+  wrappedText: string | Publication,
   body: CardBodyLineInput,
   offset: number,
 ): ConversationRowSegment[] {
   const only = segments[0];
   if (segments.length === 1 && only !== undefined) {
-    return [{ ...only, text: wrappedText }];
+    return [publicationRecord({ ...only, text: wrappedText })];
   }
 
-  if (wrappedText === segments.map((segment) => segment.text).join('')) {
+  const plain = String(wrappedText);
+  if (plain === segments.map((segment) => segment.text).join('')) {
     return segments;
   }
 
   if (offset > 0) {
-    return [{ text: wrappedText, tone: body.tone ?? 'textDim' }];
+    return [publicationRecord({ text: wrappedText, tone: body.tone ?? 'textDim' })];
   }
 
-  return [{ text: wrappedText, tone: segments[0]?.tone ?? 'text' }];
+  return [publicationRecord({ text: wrappedText, tone: segments[0]?.tone ?? 'text' })];
 }
 
 // Sanitizing and wrapping happen once, when the block is built; createRows only slices. Doing the
@@ -198,14 +215,15 @@ export function prepareCardRows(input: CardBlockInput): PreparedCardRows {
   });
   const bodies = input.bodyLines.map((body) => {
     const segments = cardBodySegments(body);
+    const source =
+      body.segments !== undefined && body.segments.length > 0
+        ? segments.map((segment) => segment.text).join('')
+        : fieldPublication(body, 'text', body.text);
     return {
       body,
       segments,
       // Whole words, measured in the cells the rows paint: only a word wider than the row breaks.
-      lines: wrappedCardBodyLines(
-        sanitizeRowDisplayText(segments.map((segment) => segment.text).join('')),
-        bodyWrapWidth,
-      ),
+      lines: wrappedCardBodyLines(publishRowDisplayText(source), bodyWrapWidth),
     };
   });
   const rowCount = bodies.reduce((count, entry) => count + entry.lines.length, 1);

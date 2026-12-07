@@ -1,3 +1,4 @@
+import { publication, publicationRecord } from '../../utils/display-text/publication.js';
 import { recoveryActionLabel } from '../../core/recovery/action-label.js';
 import { cannotDetail, reviewFailedCause, reviewName } from '../../core/recovery/causes.js';
 import { haltOf, recoveryHaltLabel } from '../../core/recovery/halt.js';
@@ -5,25 +6,32 @@ import { reportedDetail, reportedProviderMessage } from '../../core/recovery/rep
 import { formatResetAt } from '../../core/recovery/reset-clock.js';
 import {
   continueRunCommand,
+  headlessFlag,
+  type HeadlessFlag,
   formatResumeCommand,
   continuesHeadless,
   needsWriteConfirmation,
+  needsReviewSeatChange,
   recommendedSwapCandidate,
 } from '../../core/recovery/resume-command.js';
 import { formatSwapCandidateLabel } from '../../core/recovery/swap-candidate-label.js';
 import { recoveryFactString } from '../../core/schemas/recovery/facts.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
 import { sessionStatusWord } from '../../core/sessions/display.js';
-import { publicSessionReference } from '../../core/sessions/id.js';
+import type { SessionRef } from '../../core/types/session-ref.js';
 import { readSession } from '../../core/sessions/io.js';
-import { isAnsweredApplyRecovery, deriveRunStatus } from '../../core/sessions/run/status.js';
+import {
+  isAnsweredApplyRecovery,
+  deriveRunStatus,
+  runReviewStatus,
+} from '../../core/sessions/run/status.js';
 import {
   canAnswerPlanningRoundWithDefaults,
   questionLine,
 } from '../../core/state/planning-conversation.js';
 import { writeHeadlessJsonRecord } from '../../engine/events/public-json.js';
 import { cliError } from '../errors.js';
-import { applyCommand, discardCommand, readyToApplyMessage } from '../sessions/resolve.js';
+import { readyToApplyGuidance } from '../sessions/resolve.js';
 
 /**
  * `--plain` owns the same stdout, so the NDJSON records below are written only
@@ -41,15 +49,20 @@ export function recordWriterFor(plain: boolean): RecordWriter {
 export function emitRecoveryAndFailIfPending({
   state,
   sessionId,
+  projectDir,
   reviewNone,
-  writeRecord,
+  plain,
+  writeRecord = recordWriterFor(plain),
 }: {
   state: WorkflowState | null;
   sessionId: string;
+  projectDir: string;
   /** REVIEW None in the config the next pass runs on: the line names the row the panel shows. */
   reviewNone: boolean;
-  writeRecord: RecordWriter;
+  plain: boolean;
+  writeRecord?: RecordWriter;
 }): void {
+  const ref = { projectDir, sessionId };
   const conversation = state?.pendingPlannerConversation;
   if (
     conversation !== undefined &&
@@ -57,25 +70,28 @@ export function emitRecoveryAndFailIfPending({
     state?.pendingRecovery === undefined &&
     !canAnswerPlanningRoundWithDefaults(conversation)
   ) {
-    const resumeCommand = continueRunCommand(publicSessionReference(sessionId));
+    const resumeCommand = continueRunCommand(ref);
     const message = conversation.text.trim() || conversation.questions.map(questionLine).join('\n');
     writeRecord(
-      {
+      publicationRecord({
         type: 'input_required',
         sessionId,
         call: conversation.call,
         message,
         questions: conversation.questions,
         resumeCommand,
-      },
+      }),
       process.stdout,
     );
-    throw cliError(`The planner needs your reply.\n${message}\nContinue with: ${resumeCommand}`, 1);
+    throw cliError(
+      publication(`The planner needs your reply.\n${message}\nContinue with: `, resumeCommand),
+      1,
+    );
   }
   const issue = state?.pendingRecovery;
   if (!issue || isAnsweredApplyRecovery(issue)) return;
-  const reference = publicSessionReference(sessionId);
-  const resumeCommand = formatResumeCommand(reference, issue, reviewNone);
+  const mode = headlessFlag(plain);
+  const resumeCommand = formatResumeCommand(ref, issue, mode);
   const recommendedTool = recommendedSwapCandidate(issue);
   const alternatives =
     issue.switchSeat?.candidates.map((candidate) =>
@@ -94,7 +110,7 @@ export function emitRecoveryAndFailIfPending({
   const cannot = recoveryFactString(issue.facts, 'cannot');
   const cannotBy = recoveryFactString(issue.facts, 'cannotBy');
   writeRecord(
-    {
+    publicationRecord({
       type: 'recovery_required',
       sessionId,
       halt: haltOf(issue.reason),
@@ -123,26 +139,43 @@ export function emitRecoveryAndFailIfPending({
       ...(fallback !== undefined && { fallback }),
       ...(question !== undefined && { question }),
       ...(cannot !== undefined && { cannot }),
-    },
+    }),
     process.stdout,
   );
   // The stored message names no clock; a quota halt's reset is spelled when the line is printed.
   const reset = formatResetAt(issue.resetAt);
   let diagnostic = reportedDetail(issue, process.stderr.columns || 80);
-  if (issue.reason === 'seat-protocol-error') {
+  if (issue.proposedFix !== undefined || issue.reason === 'seat-protocol-error') {
     diagnostic = issue.details.join('\n');
   } else if (issue.reason === 'review-failed' && cause === 'non-zero-exit') {
     diagnostic = issue.details[0];
   }
-  const approvalChoices = needsWriteConfirmation(issue)
-    ? `\nIn the terminal, choose ${recoveryActionLabel(issue.recommendedAction, issue)} to approve or deny the protected write, or choose ${recoveryActionLabel('end-run')}.`
-    : '';
-  // Accept as is also runs with no panel, so a halt that offers it names that command too.
-  const accept = issue.availableActions.includes('accept-as-is')
-    ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(reference)} --action accept-as-is [--plain|--json]`
-    : '';
+  let terminalChoice = '';
+  if (!continuesHeadless(issue)) {
+    const label = recoveryActionLabel(issue.recommendedAction, { ...issue, reviewNone });
+    if (needsWriteConfirmation(issue)) {
+      terminalChoice = `\nIn the terminal, choose ${label} to approve or deny the protected write, or choose ${recoveryActionLabel('end-run')}.`;
+    } else if (needsReviewSeatChange(issue)) {
+      terminalChoice = `\nIn the terminal, change the REVIEW tool with /crew review, then choose ${label}.`;
+    } else {
+      terminalChoice = `\nIn the terminal, choose ${label} in the recovery panel.`;
+    }
+  }
+  const choices = issue.availableActions
+    .filter((action) => issue.proposedFix !== undefined || action === 'accept-as-is')
+    .map((action) =>
+      publication(
+        `\n${recoveryActionLabel(action, issue)}: `,
+        continueRunCommand(ref, action, mode),
+      ),
+    );
   throw cliError(
-    `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}${toolLines}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${approvalChoices}${accept}`,
+    publication(
+      `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}${toolLines}\nContinue with: `,
+      resumeCommand,
+      terminalChoice,
+      ...choices,
+    ),
     1,
   );
 }
@@ -153,23 +186,24 @@ export function emitRecoveryAndFailIfPending({
  */
 export function emitReadyToApply(
   state: WorkflowState | null,
-  sessionId: string,
+  ref: SessionRef,
+  mode: HeadlessFlag,
   writeRecord: RecordWriter,
 ): boolean {
   if (state === null) return false;
   const status = deriveRunStatus({ state, liveness: 'not-alive', reviewNone: false });
   if (status.kind !== 'ready-to-apply') return false;
+  const { message, ...commands } = readyToApplyGuidance(ref, state, mode);
   writeRecord(
-    {
+    publicationRecord({
       type: 'ready_to_apply',
-      sessionId,
+      sessionId: ref.sessionId,
       override: status.override,
-      applyCommand: applyCommand(sessionId, state),
-      discardCommand: discardCommand(sessionId),
-    },
+      ...commands,
+    }),
     process.stdout,
   );
-  process.stderr.write(`${readyToApplyMessage(sessionId, state)}\n`);
+  process.stderr.write(`${message}\n`);
   return true;
 }
 
@@ -179,7 +213,7 @@ export function failIfFinalReviewFailed(
   sessionId: string,
   writeRecord: RecordWriter,
 ): void {
-  if (state?.reviewStatus !== 'failed') return;
+  if (state === null || runReviewStatus(state) !== 'failed') return;
   const blocking = readSession({ projectDir, sessionId })?.summary?.review?.critical ?? 0;
   const accepted = state.acceptedAsIs;
   writeRecord({

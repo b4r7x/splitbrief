@@ -1,5 +1,6 @@
-import { continueRunCommand } from '../../core/recovery/resume-command.js';
-import { publicSessionReference } from '../../core/sessions/id.js';
+import type { SessionRef } from '../../core/types/session-ref.js';
+import { continueRunCommand, type HeadlessFlag } from '../../core/recovery/resume-command.js';
+import { publicSessionReference } from '../../core/sessions/public-reference.js';
 import {
   type TerminationSignal,
   withSignalHandlers,
@@ -31,9 +32,9 @@ export async function withHeadlessStop<T>(
 }
 
 /** The stderr line a run stopped by a signal leaves: how to carry it on. */
-export function writeRunStopped(sessionId: string): void {
-  const reference = publicSessionReference(sessionId);
+export function writeRunStopped(ref: SessionRef, mode: HeadlessFlag | undefined): void {
+  const reference = publicSessionReference(ref.sessionId);
   process.stderr.write(
-    `Run ${reference} stopped. Continue with: ${continueRunCommand(reference)}\n`,
+    `Run ${reference} stopped. Continue with: ${continueRunCommand(ref, undefined, mode)}\n`,
   );
 }

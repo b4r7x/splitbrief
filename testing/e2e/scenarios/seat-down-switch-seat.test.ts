@@ -548,7 +548,7 @@ writeSync(2, ${JSON.stringify(first)});`)}`,
     expect.soft(halted.stderr).toContain('Check your account settings');
     expect(halted.stderr).toMatch(/\n[^\n]+ reported: [^\n]*payment required[^\n]*\n/i);
     expect(halted.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId} --action switch-seat:claude-code`,
+      `Continue with: splitbrief continue ${sessionId} --project ${target.projectDir} --action switch-seat:claude-code`,
     );
     expect.soft(halted.stderr).toContain('Recommended tool · Claude Code CLI · Unchecked');
     expect(existsSync(`${claudeCalls}.auth`)).toBe(false);

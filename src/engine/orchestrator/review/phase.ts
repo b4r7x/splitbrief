@@ -1,3 +1,4 @@
+import { summarizeDiff } from '../../../lib/git/diff-sections.js';
 import { requireReviewSeat } from '../../../core/config/accessors/reviewer-runner.js';
 import {
   getRunnerModelName,
@@ -307,6 +308,7 @@ export async function runFinalReviewPhase(
       redInputs,
     );
     const recorded = recordReview({
+      patchStats: summarizeDiff(bounds.universe.fullDiff),
       projectDir,
       sessionId,
       bus,

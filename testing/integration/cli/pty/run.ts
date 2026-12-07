@@ -80,6 +80,7 @@ export async function runWithPtyChild<T>(
   options: Readonly<{
     requirement: PtyRequirement;
     argv: readonly string[];
+    executable?: string | undefined;
     spawnOptions: PtySpawnOptions;
   }>,
   observe: (child: PtyProcess) => Promise<T>,
@@ -91,7 +92,11 @@ export async function runWithPtyChild<T>(
   }
   let child: PtyProcess;
   try {
-    child = capability.spawn(process.execPath, options.argv, options.spawnOptions);
+    child = capability.spawn(
+      options.executable ?? process.execPath,
+      options.argv,
+      options.spawnOptions,
+    );
   } catch (error) {
     if (isPostSpawnApiIncompatibleError(error)) {
       const processBoundary = postSpawnProcessBoundary(error);

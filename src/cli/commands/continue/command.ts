@@ -139,7 +139,7 @@ export async function continueCommand(
   }
   if (opts.plain === true && opts.json !== true && opts.action?.action === 'switch-seat') {
     installTerminalOutputErrorGuard();
-    await withRunStop(record.ref.sessionId, (signal) =>
+    await withRunStop(record.ref, '--plain', (signal) =>
       continueResolvedRun(record, opts, deps, signal),
     );
     return;

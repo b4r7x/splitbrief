@@ -2,6 +2,7 @@ import { preparationStore } from '../navigation/preparation.js';
 import { routeClosedAtRest, routerStore } from '../navigation/router.js';
 import { createStore, storeBase } from '../create.js';
 import { subscribeFeedbackErrors, subscribeFeedbackReset } from '../channels/feedback.js';
+import { publicationRecord, type Publication } from '../../utils/display-text/publication.js';
 
 const FEEDBACK_AUTO_CLEAR_MS = 3000;
 const FEEDBACK_ERROR_AUTO_CLEAR_MS = 5000;
@@ -31,14 +32,20 @@ const scheduleAutoClear = (ms: number, msg: string) => {
   clearTimer = setTimeout(clearFeedback, Math.max(ms, msg.length * FEEDBACK_READ_MS_PER_CHAR));
 };
 
-const show = (msg: string | null, severity: FeedbackSeverity, holdMs: number | null) => {
+const show = (
+  msg: string | Publication | null,
+  severity: FeedbackSeverity,
+  holdMs: number | null,
+) => {
   clearTimeout(clearTimer);
   clearTimer = undefined;
-  if (msg && holdMs !== null) scheduleAutoClear(holdMs, msg);
-  store.set(msg === null ? initial : { message: msg, severity });
+  const text = msg === null ? null : String(msg);
+  if (text && holdMs !== null) scheduleAutoClear(holdMs, text);
+  store.set(msg === null ? initial : publicationRecord({ message: msg, severity }));
 };
 
-const setError = (msg: string | null) => show(msg, 'error', FEEDBACK_ERROR_AUTO_CLEAR_MS);
+const setError = (msg: string | Publication | null) =>
+  show(msg, 'error', FEEDBACK_ERROR_AUTO_CLEAR_MS);
 
 // A refusal asks for a step from the user, so it stays as long as a failure does.
 const setWarning = (msg: string | null) => show(msg, 'warning', FEEDBACK_ERROR_AUTO_CLEAR_MS);

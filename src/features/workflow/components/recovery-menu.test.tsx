@@ -1087,10 +1087,7 @@ function compact(text: string): string {
 }
 
 function actionShown(rows: readonly string[], issue: RecoveryIssue, action: RecoveryAction) {
-  const label = recoveryMenuRow(action, issue, false, false).name.replace(
-    /[.*+?^${}()|[\]\\]/g,
-    '\\$&',
-  );
+  const label = recoveryMenuRow(action, issue, false).name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const row = new RegExp(`\\b${recoveryActionKey(action)}\\s+${label}`);
   return rows.some((text) => row.test(text));
 }
@@ -1327,7 +1324,7 @@ it.each([
   ui.unmount();
 });
 
-it('names the changes End run keeps once a brief finished', async () => {
+it('shows the checkout destination on the End run row', async () => {
   const issue = askedIssue('Question: Which file?', FOUR_ACTIONS, 'retry-same-worker');
   const row = async () => {
     const ui = mountBox(issue, 14);
@@ -1336,11 +1333,12 @@ it('names the changes End run keeps once a brief finished', async () => {
     ui.unmount();
     return end;
   };
-  expect(await row()).not.toContain('keeps its changes');
+
   runViewStore.__testReset({
+    workspaceKind: 'checkout',
     briefs: { tasks: [{ id: 'T001', title: 'Done first', status: 'done' }] },
   });
-  expect(await row()).toMatch(/End run {2,}closes this run, keeps its changes/);
+  expect(await row()).toMatch(/End run {2,}keeps completed edits in checkout/);
 });
 
 it('shares a single row between the question and the action the arrow keys select', async () => {

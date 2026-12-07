@@ -1,3 +1,5 @@
+import { errorText } from '../../../utils/format/errors.js';
+import type { RunCommandRef } from '../../../core/recovery/resume-command.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { LOCKFILE, sessionDir } from '../../../core/paths.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
@@ -13,16 +15,20 @@ import { markExited, writeLockfile } from '../../../core/sessions/lock/file.js';
 import { reapSessionOrphans } from './orphan-reaper.js';
 
 const workflowLivenessError = {
-  sessionAlreadyLive: (sessionId: string, pid?: number) =>
-    error('workflow-session-already-live', sessionError.stillActive(sessionId).message, {
-      sessionId,
-      pid,
-    }),
+  sessionAlreadyLive: (ref: RunCommandRef, pid?: number) =>
+    error(
+      'workflow-session-already-live',
+      errorText(sessionError.stillActive(ref, ref.continueMode)),
+      {
+        sessionId: ref.sessionId,
+        pid,
+      },
+    ),
   lockFailed: (what: string, path: string, cause: unknown) =>
     error('workflow-session-lock-failed', sessionFileFailure(what, path, cause), { path }, cause),
 };
 
-type LivenessOpts = SessionRef & {
+type LivenessOpts = RunCommandRef & {
   feature: string;
 };
 
@@ -33,7 +39,7 @@ export function heldLiveness(ref: SessionRef): Promise<void> | undefined {
   return heldRuns.get(sessionDir(ref.projectDir, ref.sessionId));
 }
 
-function claimRun(ref: SessionRef): () => void {
+function claimRun(ref: RunCommandRef): () => void {
   let release: (() => void) | null;
   try {
     release = tryClaimSession(ref);
@@ -44,14 +50,14 @@ function claimRun(ref: SessionRef): () => void {
       cause,
     );
   }
-  if (release === null) throw workflowLivenessError.sessionAlreadyLive(ref.sessionId);
+  if (release === null) throw workflowLivenessError.sessionAlreadyLive(ref);
   const { projectDir, sessionId } = ref;
   const dir = sessionDir(projectDir, sessionId);
   const lockfile = sessionRelativePath(sessionId, LOCKFILE);
   try {
     const status = checkSessionLockStatus({ sessionDir: dir, expectedSessionId: sessionId });
     if (status.kind === 'live' || status.kind === 'stale') {
-      throw workflowLivenessError.sessionAlreadyLive(sessionId, status.data.pid);
+      throw workflowLivenessError.sessionAlreadyLive(ref, status.data.pid);
     }
     if (status.kind === 'invalid') {
       throw workflowLivenessError.lockFailed(
@@ -67,7 +73,10 @@ function claimRun(ref: SessionRef): () => void {
   return release;
 }
 
-export async function withAtRestSession<T>(ref: SessionRef, mutate: () => Promise<T>): Promise<T> {
+export async function withAtRestSession<T>(
+  ref: RunCommandRef,
+  mutate: () => Promise<T>,
+): Promise<T> {
   await reapSessionOrphans(ref.projectDir, ref.sessionId);
   const release = claimRun(ref);
   try {

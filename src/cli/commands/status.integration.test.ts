@@ -150,6 +150,18 @@ describe('status command', () => {
     expect(out).toContain('Status:    stopped');
   });
 
+  it('identifies a user acceptance while the workspace waits for Apply', async () => {
+    writeActiveSession(tmp, '2026-10-08-accepted', 'accepted changes', {
+      phase: 'complete',
+      reviewStatus: 'failed',
+      acceptedAsIs: { at: '2026-10-08T12:00:00Z', findings: ['F1'] },
+      workspace: { kind: 'worktree', path: tmp, base: { snapshotId: 'base', head: null } },
+    });
+    await runStatus([]);
+    expect(captureOutput()).toContain('accepted by you');
+    expect(captureOutput()).toContain('ready to apply');
+  });
+
   it('reports the run while config.yaml does not load', async () => {
     writeActiveSession(tmp, '2026-10-27-broken-config', 'add auth');
     writeFileSync(join(tmp, SPLITBRIEF_DIR, 'config.yaml'), 'version: 99\n');

@@ -4,6 +4,7 @@ import type { ApplyRecoveryActionResult } from '../../../engine/orchestrator/rec
 import { filesStillOnDiskSuffix } from '../../../engine/orchestrator/run/close.js';
 import { parsePreparedConfig } from '../../../engine/runners/prepare-execution/prepared.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
+import { fieldPublication } from '../../../utils/display-text/publication.js';
 import type { PendingRecoveryResult, RecoveryDriverState } from './types.js';
 
 /** The prompt's result for an applied action, or `null` when the halt stays on the panel. */
@@ -27,7 +28,7 @@ export function settle(
         facts: { ...driver.issue.facts, projectMoved: true },
       };
     }
-    feedbackStore.setError(result.message);
+    feedbackStore.setError(fieldPublication(result, 'message', result.message));
     // The engine must stay parked on this halt. Returning shouldRun here re-enters the
     // workflow with the same pending issue before the operator can choose another action.
     return null;

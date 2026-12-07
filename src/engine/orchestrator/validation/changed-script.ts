@@ -7,14 +7,14 @@ import { scriptsRunFor } from '../../../core/trust/package-scripts.js';
 import { isTestScript } from '../../../core/validation/stacks/registry.js';
 import { isRecord } from '../../../utils/type-guards.js';
 import { collectTrackedFiles } from '../../snapshots/files.js';
-import { createRunBaseReader, type RunBaseFile } from '../isolation/run-base/reader.js';
+import { createRunBaseContentsReader, type RunBaseContents } from '../isolation/run-base/reader.js';
 import type { RunBase } from '../isolation/run-base/tree.js';
 import { type CheckDefinition, checkDefinition } from './reviewer-policy/definition.js';
 
 /** Composer's own `@` commands, which name no script. */
 const COMPOSER_COMMANDS = new Set(['php', 'composer', 'putenv']);
 
-type BaseReader = (file: string) => Promise<RunBaseFile>;
+type BaseReader = (file: string) => Promise<RunBaseContents>;
 type PackageScript = Extract<CheckDefinition, { kind: 'package-script' }>;
 type TaskFile = Extract<CheckDefinition, { kind: 'task-file' | 'wrapper' }>;
 type Manifest = { scripts: Record<string, unknown>; aliases: string | undefined };
@@ -211,7 +211,7 @@ export async function changedDefinitionRefusal(input: {
     return `runs the package script ${definition.script} in ${definition.dir}, which is outside the run workspace`;
   }
   if (definition.kind === 'script-file' && isTestScript(definition.file)) return null;
-  const read = await createRunBaseReader({ ...base, workspaceDir });
+  const read = await createRunBaseContentsReader({ ...base, workspaceDir });
   if (definition.kind === 'script-file') {
     const atBase = await read(definition.file);
     if (atBase.kind === 'changed') return `runs ${definition.file}, which this run changed`;

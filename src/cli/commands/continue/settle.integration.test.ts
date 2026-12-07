@@ -135,7 +135,12 @@ describe('Apply halt activity', () => {
       if (saved === null) throw new Error('Missing halted state');
       clock.mockReturnValue(haltedAt + 60_000);
       await expect(
-        settleReadyRun({ ...ref, state: saved, action: 'apply', json: false, reviewNone: false }),
+        settleReadyRun({
+          ref: { ...ref, continueMode: '--plain' },
+          state: saved,
+          action: 'apply',
+          reviewNone: false,
+        }),
       ).rejects.toMatchObject({ exitCode: 1 });
       expect(readSession(ref)?.completedAt).toBe(haltedAt);
     },

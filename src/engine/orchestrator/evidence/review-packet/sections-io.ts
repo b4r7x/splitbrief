@@ -28,8 +28,9 @@ import {
 import { readConfinedEntry } from '../../approval/file-snapshots/entry/read.js';
 import { createRunBaseReader, type RunBaseFile } from '../../isolation/run-base/reader.js';
 import type { RunBase } from '../../isolation/run-base/tree.js';
-import { gitignoreDiffersOnlyBySplitbriefBookkeeping } from '../../../../core/gitignore-bookkeeping.js';
-import { userVisibleChangedFiles } from '../../changed-files-baseline.js';
+import { GITIGNORE_FILE } from '../../approval/staged-project/gitignore.js';
+import { readSeedGitignore } from '../../isolation/seed.js';
+import { recordStartingGitignore, userVisibleChangedFiles } from '../../changed-files-baseline.js';
 import { uniquePush, uniqueSorted } from '../../../../utils/collections.js';
 import { extractFrontmatter } from '../../../../utils/frontmatter.js';
 import type { DriftReport } from '../../../../core/schemas/drift.js';
@@ -38,6 +39,7 @@ import { readFinalReviewRecord } from '../../../../core/review/store.js';
 const REVIEW_EXCERPT_MAX = 500;
 
 type PersistedRunBaseline = {
+  fingerprints?: Readonly<Record<string, string>> | undefined;
   head: string | null;
   runStartChangedFiles?: readonly string[] | undefined;
 };
@@ -48,7 +50,7 @@ type RunUniverse = {
   changedFiles: string[];
   /** The files already changed when the run started: the user's own work, never a run change. */
   preRunFiles: string[];
-  /** SPLITBRIEF's own setup change: a .gitignore that differs only by its ignore lines. */
+  /** The recorded setup write the run left alone. */
   setupFiles: string[];
 };
 
@@ -58,12 +60,12 @@ type RunWorkingTree = {
   /** The untracked run changes the git diff adds. */
   untracked: string[];
   preRunFiles: string[];
-  /** A .gitignore that differs from the base commit only by SPLITBRIEF's own lines. */
+  /** The recorded setup write the run left alone. */
   setupFiles: string[];
-  /** The files whose diff from the base commit is not the run's: the pre-run and setup files. */
-  notRunFiles: ReadonlySet<string>;
-  /** The pre-run files the run changed again, as the run base holds them. */
-  preRunChanges: Map<string, Extract<RunBaseFile, { kind: 'new' | 'changed' }>>;
+  /** Paths excluded from the raw Git diff. */
+  excludedFromGit: ReadonlySet<string>;
+  /** Run changes compared against their saved entries. */
+  entryChanges: Map<string, Extract<RunBaseFile, { kind: 'new' | 'changed' }>>;
 };
 
 // The changes of this run: the workspace against its state when the run started. Git compares
@@ -83,35 +85,60 @@ async function readRunWorkingTree(
     base.kind === 'working-tree-only'
       ? []
       : userVisibleChangedFiles(await getCommittedFilesSince(workspaceDir, base.ref));
-  const preRunFiles = uniqueSorted([...(baseline.runStartChangedFiles ?? [])]);
-  // SPLITBRIEF's own .gitignore lines are neither the user's change nor the run's.
-  const setupFiles =
-    working.includes('.gitignore') &&
-    !committed.includes('.gitignore') &&
-    (await gitignoreDiffersOnlyBySplitbriefBookkeeping(workspaceDir))
-      ? ['.gitignore']
-      : [];
+  const gitFiles = [...committed, ...working];
+  const preRun = new Set(baseline.runStartChangedFiles);
+  const seed = runBase && (await readSeedGitignore(runBase));
+  const setupWroteIgnore = seed !== undefined;
+  // Old baselines could omit a user rule. Only the saved starting entry can restore ownership.
+  if (
+    runBase !== undefined &&
+    !preRun.has(GITIGNORE_FILE) &&
+    (setupWroteIgnore || Object.hasOwn(baseline.fingerprints ?? {}, GITIGNORE_FILE))
+  ) {
+    await recordStartingGitignore(preRun, workspaceDir, baseline.head, seed, runBase);
+  }
+  const preRunFiles = [...preRun].sort();
+  const compareFiles = new Set(preRunFiles);
+  if (setupWroteIgnore || (runBase !== undefined && gitFiles.includes(GITIGNORE_FILE))) {
+    compareFiles.add(GITIGNORE_FILE);
+  }
   const generated = await generatedToolStatePaths(workspaceDir, new Set(working), start);
-  const notRunFiles = new Set([...preRunFiles, ...setupFiles, ...generated]);
-  const preRunChanges: RunWorkingTree['preRunChanges'] = new Map();
-  if (preRunFiles.length > 0) {
+  const excludedFromGit = new Set([...compareFiles, ...generated]);
+  const setupFiles: string[] = [];
+  const entryChanges: RunWorkingTree['entryChanges'] = new Map();
+  if (compareFiles.size > 0) {
     if (runBase === undefined) throw runUniverseError.missingRunBase();
-    const read = await createRunBaseReader({ ...runBase, workspaceDir });
-    for (const file of preRunFiles) {
+    const read = await createRunBaseReader({
+      ...runBase,
+      workspaceDir,
+      fingerprints: baseline.fingerprints,
+    });
+    for (const file of compareFiles) {
       if (generated.includes(file)) continue;
       const atBase = await read(file);
-      if (atBase.kind === 'new' || atBase.kind === 'changed') preRunChanges.set(file, atBase);
+      if (atBase.kind === 'new' || atBase.kind === 'changed') {
+        entryChanges.set(file, atBase);
+      } else if (
+        file === GITIGNORE_FILE &&
+        setupWroteIgnore &&
+        atBase.kind === 'unchanged' &&
+        !preRunFiles.includes(file)
+      ) {
+        setupFiles.push(file);
+      }
     }
   }
-  const ownFiles = [...committed, ...working].filter((file) => !notRunFiles.has(file));
+  const ownFiles = gitFiles.filter((file) => !excludedFromGit.has(file));
   return {
     base,
-    changedFiles: uniqueSorted([...ownFiles, ...preRunChanges.keys()]),
-    untracked: userVisibleChangedFiles(status.not_added).filter((file) => !notRunFiles.has(file)),
+    changedFiles: uniqueSorted([...ownFiles, ...entryChanges.keys()]),
+    untracked: userVisibleChangedFiles(status.not_added).filter(
+      (file) => !excludedFromGit.has(file),
+    ),
     preRunFiles,
     setupFiles,
-    notRunFiles,
-    preRunChanges,
+    excludedFromGit,
+    entryChanges,
   };
 }
 
@@ -190,28 +217,29 @@ export async function resolveRunUniverse(input: {
       : await getDiffSince(workspaceDir, tree.base.ref, tree.untracked);
   const sections = splitDiffByFile(gitDiff);
   const diffs = sections
-    .filter(({ before, after }) => !tree.notRunFiles.has(before) && !tree.notRunFiles.has(after))
+    .filter(
+      ({ before, after }) => !tree.excludedFromGit.has(before) && !tree.excludedFromGit.has(after),
+    )
     .map(({ diff }) => diff);
-  for (const [path, atBase] of tree.preRunChanges) {
-    const before = atBase.kind === 'changed' ? atBase.base : null;
-    if (atBase.kind === 'changed' && before === null) {
+  for (const [path, atBase] of tree.entryChanges) {
+    const base = atBase.kind === 'changed' ? atBase.base : null;
+    if (atBase.kind === 'changed' && base === null) {
       // The base snapshot holds no copy to start from: the diff from the base commit stands.
       diffs.push(...sections.filter(({ after }) => after === path).map(({ diff }) => diff));
       continue;
     }
-    const current = await readConfinedEntry(workspaceDir, path);
-    const after = current.kind === 'file' ? current : null;
-    diffs.push(
-      await diffFileEntries({
-        path,
-        // A manifest older than modes recorded none: the current mode stands in for it.
-        before:
-          before === null
-            ? null
-            : { bytes: before.bytes, mode: before.mode ?? after?.mode ?? 0o644 },
-        after,
-      }),
-    );
+    const after = atBase.current.kind === 'absent' ? null : atBase.current;
+    const before =
+      base === null
+        ? null
+        : base.kind === 'symlink'
+          ? base
+          : {
+              bytes: base.bytes,
+              // A manifest older than modes recorded none: the current mode stands in for it.
+              mode: base.mode ?? (after?.kind === 'file' ? after.mode : 0o644),
+            };
+    diffs.push(await diffFileEntries({ path, before, after }));
   }
   return {
     fullDiff: diffs.join(''),

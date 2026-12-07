@@ -40,9 +40,10 @@ export function RecoveryMenu({
   onResolve,
 }: RecoveryMenuProps) {
   const briefs = runViewStore.use((view) => view.briefs);
+  const workspaceKind = runViewStore.use((view) => view.workspaceKind);
   const reviewNone = runViewStore.use((view) => view.reviewNone);
   const stepReadsNone = runViewStore.use(haltReadsNoWords);
-  const actions = recoveryMenuRows(issue, briefs, reviewNone);
+  const actions = recoveryMenuRows(issue, briefs, reviewNone, workspaceKind);
   const initialAction = Math.max(
     0,
     actions.findIndex((item) => item.badge !== undefined),

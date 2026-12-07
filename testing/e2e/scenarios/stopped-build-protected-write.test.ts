@@ -16,10 +16,24 @@ import { planConfirmations } from '../../../src/engine/orchestrator/approval/con
 import { persistApprovalEvidence } from '../../../src/engine/orchestrator/evidence/decisions.js';
 import { createRecoveryBus } from '../../../src/engine/orchestrator/recovery/bus.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, it, onTestFinished } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { loadConfig } from '../../../src/core/config/load/io.js';
 import { sessionDir } from '../../../src/core/paths.js';
+import { PROMPT_TYPEAHEAD_GRACE_MS } from '../../../src/lib/terminal/typeahead-grace.js';
+import { shellQuoteArg } from '../../../src/utils/shell-quote.js';
+import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
   cli,
@@ -38,35 +52,46 @@ function buildFixture(
   isolation: 'worktree' | 'staged-copy' | 'none' = 'worktree',
   protectedWrite?: string,
   writer: 'cut' | 'operator' | 'completed' = 'cut',
+  projectName?: string,
 ) {
+  const depth = projectName === undefined ? 1 : projectName.split('/').length;
+  const upToTmp = Array.from({ length: depth }, () => '..');
   const fixture = createStopContinueFixture(
-    (projectDir) => `
+    (projectDir) => {
+      const tmpDir = join(projectDir, ...upToTmp);
+      return `
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
-const first = ${JSON.stringify(join(projectDir, '..', 'first-build'))};
+const first = ${JSON.stringify(join(tmpDir, 'first-build'))};
 mkdirSync('src', { recursive: true });
 if (!existsSync(first)) {
   writeFileSync(first, '');
-  writeFileSync(${JSON.stringify(join(projectDir, '..', 'implementer-hold.pid'))}, String(process.pid));
+  writeFileSync(${JSON.stringify(join(tmpDir, 'implementer-hold.pid'))}, String(process.pid));
   ${writer === 'cut' ? "writeFileSync('requirements.txt', 'unconfirmed');" : ''}
 
   writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   const hold = setInterval(() => {
-    if (existsSync(${JSON.stringify(join(projectDir, '..', 'release-implementer'))})) clearInterval(hold);
+    if (existsSync(${JSON.stringify(join(tmpDir, 'release-implementer'))})) clearInterval(hold);
   }, 50);
 } else {
-  writeFileSync(${JSON.stringify(join(projectDir, '..', 'seen-ordinary'))}, String(existsSync(${JSON.stringify(MARKER_FILE)})));
+  writeFileSync(${JSON.stringify(join(tmpDir, 'seen-ordinary'))}, String(existsSync(${JSON.stringify(MARKER_FILE)})));
   if (${writer === 'completed'} && readFileSync(first, 'utf8') === '') {
     writeFileSync('requirements.txt', 'unconfirmed');
     writeFileSync(first, 'completed');
   }
-  writeFileSync(${JSON.stringify(join(projectDir, '..', 'seen-bytes'))}, existsSync('requirements.txt') ? readFileSync('requirements.txt') : '<absent>');
-  writeFileSync(${JSON.stringify(join(projectDir, '..', 'seen'))}, String(existsSync('requirements.txt')));
+  writeFileSync(${JSON.stringify(join(tmpDir, 'seen-bytes'))}, existsSync('requirements.txt') ? readFileSync('requirements.txt') : '<absent>');
+  writeFileSync(${JSON.stringify(join(tmpDir, 'seen'))}, String(existsSync('requirements.txt')));
   writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
   writeFileSync(${JSON.stringify(GREET_FILE)}, ${JSON.stringify(GREET_SOURCE)});
 }
-`,
-    { isolation, builtCli: true, protectedWrite },
+`;
+    },
+    {
+      isolation,
+      builtCli: true,
+      protectedWrite,
+      ...(projectName !== undefined && { projectName }),
+    },
   );
   onTestFinished(async () => {
     await endImplementerHold(fixture);
@@ -477,34 +502,77 @@ it.each(['in progress', 'finished'] as const)(
   },
 );
 
+function saveSkipRecovery({
+  ref,
+  state,
+  start,
+}: Pick<Awaited<ReturnType<typeof recordedBuild>>, 'ref' | 'state' | 'start'>) {
+  const task = state.tasks[state.currentTaskIndex];
+  if (!task) throw new Error('Missing brief');
+  const issue = buildRetryExhaustedRecoveryIssue({
+    id: 'halt',
+    task,
+    phase: 'implementing',
+    attempts: 2,
+    allowRetryOverride: true,
+    createdAt: '2026-10-11T00:00:00.000Z',
+  });
+  saveState(ref, {
+    ...state,
+    pendingRecovery: issue,
+    lineages: {
+      ...state.lineages,
+      [task.id]: {
+        attempts: 2,
+        dispatchedRevision: {},
+        consultRecords: [],
+        replacedParents: [],
+        replacedStarts: [{ snapshot: start, doneAtStart: [] }],
+      },
+    },
+  });
+  return issue;
+}
+
+it.each(['plain', 'json'])(
+  'bounds the blocked Skip diagnostic for many protected files in %s mode',
+  async (mode) => {
+    const build = await recordedBuild();
+    const { dir, fixture, ref, start } = build;
+    const paths = Array.from(
+      { length: 100 },
+      (_, i) => `packages/workspace-component-${i}/package.json`,
+    );
+    for (const path of paths) {
+      mkdirSync(join(dir, dirname(path)), { recursive: true });
+      writeFileSync(join(dir, path), '{"version":"2.0.0"}');
+    }
+    start.restoreFiles = [...(start.restoreFiles ?? []), ...paths];
+    const issue = saveSkipRecovery(build);
+    const result = await cli(fixture, ['continue', ref.sessionId, '--action', 'skip'], {
+      timeoutMs: 60_000,
+      json: mode === 'json',
+    });
+    expect(result.exitCode, result.stderr).toBe(1);
+    const diagnostic = /^Error: (.*)/ms.exec(result.stderr.trimEnd())?.[1];
+    if (diagnostic === undefined) throw new Error(result.stderr);
+    expect(diagnostic).toContain('packages/workspace-component-0/package.json');
+    expect(diagnostic.length).toBeLessThanOrEqual(4000);
+    expect(diagnostic).toContain('…');
+    expect(
+      diagnostic.endsWith(
+        `. Open splitbrief continue ${ref.sessionId} --project ${shellQuoteArg(ref.projectDir)} in a terminal to decide. End run keeps their contents and leaves them out of run.patch.`,
+      ),
+    ).toBe(true);
+    expect(readState(fixture, ref.sessionId).pendingRecovery).toEqual(issue);
+  },
+);
+
 it.each(['saved Keep', 'terminal Keep'] as const)(
   'checks recorded writes before Skip with a %s',
   async (choice) => {
     const { fixture, state, ref, dir, file, manifest, record, start } = await recordedBuild();
-    const task = state.tasks[state.currentTaskIndex];
-    if (!task) throw new Error('Missing brief');
-    const issue = buildRetryExhaustedRecoveryIssue({
-      id: 'halt',
-      task,
-      phase: 'implementing',
-      attempts: 2,
-      allowRetryOverride: true,
-      createdAt: '2026-10-11T00:00:00.000Z',
-    });
-    saveState(ref, {
-      ...state,
-      pendingRecovery: issue,
-      lineages: {
-        ...state.lineages,
-        [task.id]: {
-          attempts: 2,
-          dispatchedRevision: {},
-          consultRecords: [],
-          replacedParents: [],
-          replacedStarts: [{ snapshot: start, doneAtStart: [] }],
-        },
-      },
-    });
+    const issue = saveSkipRecovery({ ref, state, start });
     writeFileSync(manifest, 'operator after approval');
     const skip = () => cli(fixture, ['continue', ref.sessionId, '--action', 'skip']);
     if (choice === 'terminal Keep') {
@@ -572,3 +640,277 @@ it('refuses an isolated workspace with a checkout marker and no attempt record',
   expect(end.stderr).toContain('could not be verified');
   expect(readState(fixture, ref.sessionId).closed).toBeUndefined();
 });
+
+function extractSkipBlockedMessage(frame: string): string {
+  const lines = frame.split('\n').map((line) => line.trim());
+  const start = lines.findIndex((line) => line.includes('Skip brief blocked:'));
+  if (start < 0) throw new Error(`Missing Skip brief blocked row in:\n${frame}`);
+  const end = lines.findIndex((line, index) => index >= start && line.includes('run.patch.'));
+  if (end < 0) throw new Error(`Incomplete Skip brief blocked row in:\n${frame}`);
+  return lines
+    .slice(start, end + 1)
+    .reduce((acc, line) => (acc === '' ? line : acc + (acc.endsWith('/') ? '' : ' ') + line), '');
+}
+
+function shellCommandArgv(cwd: string, command: string): string[] {
+  const output = execFileSync('/bin/sh', {
+    cwd,
+    input: 'set -eu\nsplitbrief() { printf "%s\\0" splitbrief "$@"; }\n' + command,
+    encoding: 'utf8',
+  });
+  return output.split('\0').slice(0, -1);
+}
+
+it.each([
+  {
+    label: 'sk-learn-classification-examples',
+    projectName: 'sk-learn-classification-examples',
+    cols: 120,
+    expectedMask: 'sk-***REDACTED***',
+    pasteSkipCommands: false,
+  },
+  {
+    label: 'Reports · Europe',
+    projectName: 'quarterly-regional-financial-statements-archives/Reports · Europe',
+    cols: 60,
+    expectedMask: undefined,
+    pasteSkipCommands: true,
+  },
+  {
+    label: 'combining-accent Cafe\u0301/Bearer Foundation',
+    projectName: 'Cafe\u0301/Bearer Foundation',
+    cols: 120,
+    expectedMask: 'Bearer ***REDACTED***',
+    pasteSkipCommands: true,
+  },
+] as const)(
+  'keeps the real project across cold Continue paste, Skip cancellation and reopened transcript for $label',
+  async ({ projectName, cols, expectedMask, pasteSkipCommands }) => {
+    const fixture = buildFixture('staged-copy', undefined, 'cut', projectName);
+    if (projectName.includes('Cafe\u0301')) {
+      expect(fixture.projectDir).toContain('Cafe\u0301');
+      expect(fixture.projectDir).not.toContain('Caf\u00e9');
+    }
+    const cut = await startAndSignal(fixture, 'SIGKILL', fixture.projectDir);
+    expect(cut.exitCode).toBeNull();
+    await endImplementerHold(fixture);
+
+    const ref = { projectDir: fixture.projectDir, sessionId: cut.sessionId };
+    const workspace = readState(fixture, ref.sessionId).workspace;
+    if (!workspace) throw new Error('Missing staged workspace');
+    const manifest = join(workspace.path, 'requirements.txt');
+    expect(readFileSync(manifest, 'utf8')).toBe('unconfirmed');
+    const shownFolder = expectedMask ?? `in ${workspace.path}: requirements.txt.`;
+
+    const cold = await cli(fixture, ['continue', ref.sessionId]);
+    expect(cold.exitCode).toBe(1);
+    expect(cold.stderr).toContain('requirements.txt');
+    const coldCommand = /Open (splitbrief continue .+?) in a terminal to decide\./.exec(
+      cold.stderr,
+    )?.[1];
+    if (!coldCommand) throw new Error(`Missing cold continue command in:\n${cold.stderr}`);
+    expect(cold.stderr.slice(0, cold.stderr.indexOf('Open '))).toContain(shownFolder);
+
+    const sibling = join(fixture.tmpDir, 'sibling');
+    mkdirSync(sibling, { recursive: true });
+    const argvFile = join(fixture.tmpDir, 'pasted-argv');
+    const terminalEnv = safeChildEnvironment(fixture.tmpDir);
+    await trustDeclaredRunners({
+      projectDir: fixture.projectDir,
+      config: loadConfig(fixture.projectDir).config,
+      pathEnv: terminalEnv.PATH ?? '',
+      stateDir: join(fixture.tmpDir, '.splitbrief', 'trust'),
+    });
+    const sharedEnv = {
+      ...terminalEnv,
+      XDG_STATE_HOME: fixture.stateHome,
+      TEST_SIBLING: sibling,
+      TEST_NODE: process.execPath,
+      TEST_CLI: resolve(import.meta.dirname, '../../../dist/cli.js'),
+      TEST_ARGV: argvFile,
+    };
+
+    const pasteCommandFromSibling = async (
+      command: string,
+      expectOpened: (frame: string) => void,
+    ): Promise<void> => {
+      await withBuiltCliTerminal(
+        {
+          executable: '/bin/sh',
+          argv: [
+            '-c',
+            'cd "$TEST_SIBLING" || exit 1\nsplitbrief() { printf "%s\\0" splitbrief "$@" > "$TEST_ARGV"; exec "$TEST_NODE" "$TEST_CLI" "$@" --allow-repo-runners; }\n' +
+              command,
+          ],
+          env: sharedEnv,
+          viewport: { cols: 120, rows: 40 },
+          requirement: 'required',
+        },
+        async (child, screen, _buffer, until) => {
+          await until(() => expectOpened(screen()), { timeout: 20_000 });
+          child.write('\x03');
+          await until(
+            () => {
+              const frame = screen();
+              expect(frame).not.toContain('Confirm');
+            },
+            { timeout: 10_000 },
+          );
+        },
+      );
+      const pastedArgv = readFileSync(argvFile, 'utf8').split('\0').slice(0, -1);
+      expect(pastedArgv).toEqual([
+        'splitbrief',
+        'continue',
+        ref.sessionId,
+        '--project',
+        fixture.projectDir,
+      ]);
+      expect(existsSync(pastedArgv[4] ?? '')).toBe(true);
+      expect(realpathSync(pastedArgv[4] ?? '')).toBe(realpathSync(fixture.projectDir));
+      expect(readFileSync(manifest, 'utf8')).toBe('unconfirmed');
+    };
+
+    await pasteCommandFromSibling(coldCommand, (frame) => {
+      expect(frame).toContain('requirements.txt');
+      expect(frame).toContain('Confirm');
+    });
+
+    const state = readState(fixture, ref.sessionId);
+    const task = state.tasks[state.currentTaskIndex];
+    if (!task) throw new Error('Missing brief');
+    const issue = buildRetryExhaustedRecoveryIssue({
+      id: 'halt',
+      task,
+      phase: 'implementing',
+      attempts: 2,
+      allowRetryOverride: true,
+      createdAt: '2026-10-11T00:00:00.000Z',
+    });
+    saveState(ref, { ...state, pendingRecovery: issue });
+
+    let liveScreen = '';
+    let liveBlocked = '';
+    await withBuiltCliTerminal(
+      {
+        argv: [
+          'dist/cli.js',
+          'continue',
+          ref.sessionId,
+          '--project',
+          fixture.projectDir,
+          '--allow-repo-runners',
+        ],
+        env: { ...terminalEnv, XDG_STATE_HOME: fixture.stateHome },
+        viewport: { cols, rows: 64 },
+        requirement: 'required',
+      },
+      async (child, screen, _buffer, until) => {
+        await until(() => expect(screen()).toMatch(/s +Skip brief/u), { timeout: 20_000 });
+        const shownAt = Date.now();
+        await vi.waitFor(
+          () => expect(Date.now() - shownAt).toBeGreaterThan(PROMPT_TYPEAHEAD_GRACE_MS),
+          { timeout: 2_000 },
+        );
+        child.write('s');
+        await until(
+          () => {
+            const frame = screen();
+            expect(frame).toContain('requirements.txt');
+            expect(frame).toContain('Confirm');
+          },
+          { timeout: 20_000 },
+        );
+        child.write('\x03');
+        await until(
+          () => {
+            const frame = screen();
+            expect(frame).toMatch(/s +Skip brief/u);
+            liveBlocked = extractSkipBlockedMessage(frame);
+            liveScreen = frame;
+          },
+          { timeout: 20_000 },
+        );
+      },
+    );
+    expect(readFileSync(manifest, 'utf8')).toBe('unconfirmed');
+    const liveCommand = /Open (splitbrief continue .+?) in a terminal to decide\./.exec(
+      liveBlocked,
+    )?.[1];
+    if (!liveCommand) throw new Error(`Missing live Skip command in:\n${liveBlocked}`);
+    expect(liveBlocked.slice(0, liveBlocked.indexOf('Open '))).toContain(shownFolder);
+    if (projectName.includes('Reports · Europe')) {
+      expect(liveScreen).toMatch(/Reports\s+·\s+Europe\/\.splitbrief\//u);
+      expect(liveScreen).toMatch(/Reports *\n\s*· Europe'/u);
+    }
+    const liveArgv = shellCommandArgv(sibling, liveCommand);
+    expect(liveArgv).toEqual([
+      'splitbrief',
+      'continue',
+      ref.sessionId,
+      '--project',
+      fixture.projectDir,
+    ]);
+    expect(existsSync(liveArgv[4] ?? '')).toBe(true);
+    expect(realpathSync(liveArgv[4] ?? '')).toBe(realpathSync(fixture.projectDir));
+
+    let reopenedScreen = '';
+    let reopenedBlocked = '';
+    await withBuiltCliTerminal(
+      {
+        argv: [
+          'dist/cli.js',
+          'continue',
+          ref.sessionId,
+          '--project',
+          fixture.projectDir,
+          '--allow-repo-runners',
+        ],
+        env: { ...terminalEnv, XDG_STATE_HOME: fixture.stateHome },
+        viewport: { cols, rows: 64 },
+        requirement: 'required',
+      },
+      async (_child, screen, _buffer, until) => {
+        await until(
+          () => {
+            const frame = screen();
+            expect(frame).toMatch(/s +Skip brief/u);
+            reopenedBlocked = extractSkipBlockedMessage(frame);
+            reopenedScreen = frame;
+          },
+          { timeout: 20_000 },
+        );
+      },
+    );
+    const reopenedCommand = /Open (splitbrief continue .+?) in a terminal to decide\./.exec(
+      reopenedBlocked,
+    )?.[1];
+    if (!reopenedCommand) throw new Error(`Missing reopened Skip command in:\n${reopenedBlocked}`);
+    expect(reopenedBlocked.slice(0, reopenedBlocked.indexOf('Open '))).toContain(shownFolder);
+    expect(reopenedBlocked).toBe(liveBlocked);
+    if (projectName.includes('Reports · Europe')) {
+      expect(reopenedScreen).toMatch(/Reports\s+·\s+Europe\/\.splitbrief\//u);
+      expect(reopenedScreen).toMatch(/Reports *\n\s*· Europe'/u);
+    }
+    const reopenedArgv = shellCommandArgv(sibling, reopenedCommand);
+    expect(reopenedArgv).toEqual([
+      'splitbrief',
+      'continue',
+      ref.sessionId,
+      '--project',
+      fixture.projectDir,
+    ]);
+    expect(existsSync(reopenedArgv[4] ?? '')).toBe(true);
+    expect(realpathSync(reopenedArgv[4] ?? '')).toBe(realpathSync(fixture.projectDir));
+
+    if (pasteSkipCommands) {
+      for (const displayedCommand of [liveCommand, reopenedCommand]) {
+        await pasteCommandFromSibling(displayedCommand, (frame) => {
+          expect(frame).toContain('Skip brief blocked:');
+          expect(frame).toMatch(/s +Skip brief/u);
+        });
+      }
+    }
+    expect(readFileSync(manifest, 'utf8')).toBe('unconfirmed');
+  },
+);

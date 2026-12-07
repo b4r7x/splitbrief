@@ -163,13 +163,13 @@ export function createTerminalCleanup(
   // While the TUI owns the terminal a diagnostic that names a presentation goes to the feedback
   // line, never as raw stderr into the frame. An at-exit note, and a feedback diagnostic raised
   // during teardown or rejected, is written after the terminal is restored.
-  const releaseDiagnosticSink = installDiagnosticSink((message, presentation) => {
+  const releaseDiagnosticSink = installDiagnosticSink((message, presentation, published) => {
     if (teardown.tearingDown || presentation === 'at-exit') {
       teardown.deferredDiagnostics.push(message);
       return;
     }
     try {
-      feedbackStore.setError(message);
+      feedbackStore.setError(published ?? message);
     } catch {
       teardown.deferredDiagnostics.push(message);
     }

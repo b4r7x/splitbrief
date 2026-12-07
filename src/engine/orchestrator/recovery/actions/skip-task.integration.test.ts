@@ -4,6 +4,8 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -310,6 +312,8 @@ describe('a recovery Skip after the project folder moved', () => {
       expect(state.lineages?.T001?.startSnapshot).toBeDefined();
       const moved = { ...ref, projectDir: join(root, 'moved') };
       renameSync(ref.projectDir, moved.projectDir);
+      symlinkSync(moved.projectDir, ref.projectDir);
+      const partial = readFileSync(join(workspace, PARTIAL));
       const before = runFiles(moved);
 
       const refused = await skip(moved, state);
@@ -321,6 +325,10 @@ describe('a recovery Skip after the project folder moved', () => {
       });
       expect(runFiles(moved)).toEqual(before);
 
+      expect(refused.state.pendingRecovery).toEqual(state.pendingRecovery);
+      expect(readFileSync(join(workspace, PARTIAL))).toEqual(partial);
+
+      unlinkSync(ref.projectDir);
       renameSync(moved.projectDir, ref.projectDir);
       const skipped = await skip(ref, state);
 
@@ -333,6 +341,25 @@ describe('a recovery Skip after the project folder moved', () => {
       expect(existsSync(join(workspace, PARTIAL))).toBe(false);
     },
   );
+
+  it('keeps recovery pending if the checkout moves after the last Skip was saved', async () => {
+    const { ref, root, state } = await seatDownHalt('none');
+    const task = state.tasks[0];
+    if (!task) throw new Error('Expected the halted brief');
+    const applying = transition(state, {
+      type: 'MARK_RECOVERY_APPLYING',
+      action: 'skip-current-task',
+    });
+    const saved = transition(applying, { type: 'SKIP_TASK', taskId: task.id });
+    saveState(ref, saved);
+    const moved = { ...ref, projectDir: join(root, 'moved') };
+    renameSync(ref.projectDir, moved.projectDir);
+    symlinkSync(moved.projectDir, ref.projectDir);
+    const before = runFiles(moved);
+
+    expect(await skip(moved, saved)).toMatchObject({ ok: false, code: 'isolation-project-moved' });
+    expect(runFiles(moved)).toEqual(before);
+  });
 
   it('stops on a workspace record that cannot be verified before it writes a file or takes a file back', async () => {
     const { ref, state, workspace } = await seatDownHalt('staged-copy');

@@ -13,6 +13,8 @@ import { leavesWordsUnread, noWordsRefusal, statusLeavesWordsUnread } from './ty
 describe('leavesWordsUnread', () => {
   it.each([
     ['review-failed', 'accept-as-is'],
+    ['review-failed', 'fix-once'],
+    ['review-failed', 'keep-fixing'],
     ['apply-partial', 'retry-same-worker'],
     ['apply-partial', 'restore-backup'],
     ['apply-conflict', 'retry-same-worker'],

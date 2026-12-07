@@ -1,6 +1,9 @@
 import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { isPublicSessionReference, publicSessionReference } from '../../core/sessions/id.js';
+import {
+  isPublicSessionReference,
+  publicSessionReference,
+} from '../../core/sessions/public-reference.js';
 import { confinedReadLockfile } from '../../core/sessions/lock/file.js';
 import type { LockfileData } from '../../core/sessions/lock/status.js';
 import {

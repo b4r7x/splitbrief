@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { Text } from 'ink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushEffects, renderFeature, tick } from '#testing/helpers/ink.js';
@@ -47,7 +48,7 @@ let ui: ReturnType<typeof renderFeature> | undefined;
 beforeEach(() => {
   resetAllStores();
   routerStore.init({ screen: 'home' });
-  projectDir = createTempDir('at-rest-halt-typed-words');
+  projectDir = realpathSync(createTempDir('at-rest-halt-typed-words'));
 });
 
 afterEach(() => {

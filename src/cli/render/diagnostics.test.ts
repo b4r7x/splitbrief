@@ -1,18 +1,24 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement, Fragment } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
+import { continueRunCommand } from '../../core/recovery/resume-command.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
 import { sessionDir } from '../../core/paths.js';
 import { acquireLiveness } from '../../engine/orchestrator/run/liveness.js';
 import { createInitialState } from '../../core/state/machine.js';
 import { withShutdownHandlers } from '../../engine/orchestrator/session-lifecycle/shutdown.js';
+import { layoutWorkflowFeedback } from '../../features/workflow/components/feedback-row.js';
 import { resetLoggerForTests } from '../../lib/logger.js';
 import { terminalSequences } from '../../lib/terminal/control.js';
 import { installDiagnosticSink, warnError, warnStderr } from '../../lib/warn.js';
 import { feedbackStore } from '../../stores/ui/feedback.js';
+import { publication } from '../../utils/display-text/publication.js';
+import { error } from '../../utils/error.js';
+import { DEFAULT_REDACTION_MARKER, redactSecrets } from '../../utils/redact/secrets.js';
 import { renderApp } from './app.js';
 
 const DIAGNOSTIC = 'AUDIT_SYNTHETIC_DIAGNOSTIC';
@@ -373,5 +379,50 @@ describe('renderApp diagnostics ownership', () => {
       `Could not release the run lock: permission denied · .splitbrief/sessions/${sessionId}/lockfile.json · other SPLITBRIEF processes may have to wait for this process to exit`,
     ]);
     expect(terminalWrites.filter((write) => write.includes('run lock'))).toEqual([]);
+  });
+
+  it('preserves a typed warning command in TUI feedback while masking an identical ordinary error and credential', async () => {
+    const credential = 'Bearer mF_9.B5f-4.1JqM';
+    const targetProject = join(projectDir, 'sk-learn-classification-examples');
+    const command = continueRunCommand({ projectDir: targetProject, sessionId: 'saved-run' });
+    const commandText = String(command);
+    const typedErr = error(
+      'unconfirmed-workspace-writes',
+      publication(
+        `SPLITBRIEF could not tell who wrote these protected files in ${targetProject}/workspace (${credential}): requirements.txt. Open `,
+        command,
+        ` in a terminal to decide. Copy: ${commandText}.`,
+      ),
+    );
+    let typedDetails = '';
+    let ordinaryDetails = '';
+
+    ink.script.fullscreen = {
+      start: async () => {},
+      waitUntilExit: async () => {
+        warnError('Could not start the run', typedErr, 'feedback');
+        typedDetails =
+          layoutWorkflowFeedback(feedbackStore.get(), 100, null, 1)?.details?.message ?? '';
+        warnError('Could not start the run', new Error(typedErr.message), 'feedback');
+        ordinaryDetails =
+          layoutWorkflowFeedback(feedbackStore.get(), 100, null, 1)?.details?.message ?? '';
+      },
+    };
+
+    await renderApp(createElement(Fragment), { fullscreen: true, projectDir }, { exit: vi.fn() });
+
+    const extracted = /Open (.+?) in a terminal to decide\./.exec(typedDetails)?.[1];
+    expect(extracted).toBe(commandText);
+    const argv = execFileSync('/bin/sh', {
+      input: 'set -eu\nsplitbrief() { printf "%s\\0" splitbrief "$@"; }\n' + (extracted ?? ''),
+      encoding: 'utf8',
+    })
+      .split('\0')
+      .slice(0, -1);
+    expect(argv).toEqual(['splitbrief', 'continue', 'saved-run', '--project', targetProject]);
+    expect(typedDetails).not.toContain(credential);
+    expect(typedDetails).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+    expect(typedDetails).toContain(redactSecrets(`Copy: ${commandText}.`));
+    expect(ordinaryDetails).toBe(redactSecrets(`Could not start the run: ${typedErr.message}`));
   });
 });

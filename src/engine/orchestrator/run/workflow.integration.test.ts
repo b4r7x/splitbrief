@@ -386,7 +386,7 @@ function unavailablePlannerConfig(): Config {
 describe('runWorkflow — smoke', () => {
   it('discards a planning answer that returns after a queued file change halts the run', async () => {
     const ref = { projectDir: setupProject(), sessionId: 'queued-mutation-with-plan-in-flight' };
-    const { bus } = makeBusRecorder();
+    const { bus, events } = makeBusRecorder();
     const planStarted = Promise.withResolvers<void>();
     const releasePlan = Promise.withResolvers<void>();
     const deliveryFinished = Promise.withResolvers<void>();
@@ -410,6 +410,8 @@ describe('runWorkflow — smoke', () => {
     const running = runWorkflow({
       ...ref,
       feature: 'A queued turn races a planner answer',
+      headless: true,
+      plain: true,
       config: makeConfig({ workflow: { approve: 'plan', isolation: 'none' } }),
       eventBus: bus,
       callbacks: makeCallbacks({ onApprovalNeeded: approve }).callbacks,
@@ -441,6 +443,9 @@ describe('runWorkflow — smoke', () => {
         reason: 'planner-call-failed',
         message: expect.stringContaining(mutation.message),
       });
+      expect(events.find((event) => event.type === 'recovery_prompted')?.resumeCommand).toBe(
+        `splitbrief continue ${ref.sessionId} --project ${ref.projectDir} --action retry --plain`,
+      );
       expect(typedCall).toHaveBeenCalledTimes(1);
       expect(approve).not.toHaveBeenCalled();
       expect(existsSync(join(sessionDir(ref.projectDir, ref.sessionId), PLAN_JSON_FILE))).toBe(
@@ -2030,11 +2035,13 @@ describe('runWorkflow — smoke', () => {
           sessionId,
           purpose: 'resume',
           sinks: { setAbortHandler: () => {}, setQueueHandler: () => {} },
+          headless: true,
+          plain: true,
           _planner: secondPlanner,
         }),
       ).rejects.toMatchObject({
         kind: 'workflow-session-already-live',
-        message: `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId}'.`,
+        message: `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId} --project ${projectDir} --plain'.`,
       });
       expect(secondPlanner.isAvailable).not.toHaveBeenCalled();
       expect(secondPlanner.typedCall).not.toHaveBeenCalled();

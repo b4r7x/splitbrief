@@ -15,21 +15,23 @@ import { runnerActivityRoleLabel } from './runner-activity/role.js';
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import type { ConversationRowSegment } from '../conversation-rows/types.js';
 
-export const WAITING_FOR_CONSULT = 'Waiting for the consult answer';
+export const BETWEEN_CALLS = 'Between calls';
 
 /**
- * An escalating brief waits on its consult unless BUILD holds it: a BUILD call of the attempt the
- * consult guided runs, or a stop cut the brief and BUILD takes it up again.
+ * The idle label shared by the BUILD progress block and the live footer when no seat call runs:
+ * `Waiting for the consult answer` while the brief waits on PLAN, `Between calls` in the gaps of
+ * an escalating or cut-and-resumed brief, and `null` when a call runs or the phase keeps its own verb.
  */
-export function awaitsConsult(
-  view: Pick<RunView, 'phase' | 'briefCut'>,
+export function betweenCallsLabel(
+  view: Pick<RunView, 'phase' | 'briefCut' | 'awaitsConsult'>,
   operation: ActiveOperation | null | undefined,
-): boolean {
-  return (
-    view.phase === 'escalating' &&
-    !view.briefCut &&
-    !(operation?.status === 'running' && operation.role === 'implementer')
-  );
+): string | null {
+  if (operation?.status === 'running') return null;
+  if (view.awaitsConsult) return 'Waiting for the consult answer';
+  if (view.phase === 'escalating' || (phaseStage(view.phase) === 'build' && view.briefCut)) {
+    return BETWEEN_CALLS;
+  }
+  return null;
 }
 
 const REVIEW_PREFIX_PARTS: readonly ConversationRowSegment[] = [

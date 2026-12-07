@@ -11,10 +11,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../../src/core/config/load/io.js';
+import { writeConfig } from '#testing/helpers/config-io.js';
 import { sessionDir, STATE_FILE } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { deriveRunStatus } from '../../../src/core/sessions/run/status.js';
-import { readyToApplyMessage } from '../../../src/cli/sessions/resolve.js';
+import { readyToApplyGuidance } from '../../../src/cli/sessions/resolve.js';
 import { applyBackupDir } from '../../../src/engine/orchestrator/apply/backup.js';
 import { undoApply } from '../../../src/engine/orchestrator/apply/restore.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
@@ -244,7 +246,7 @@ describe('Apply killed mid-write', () => {
     expect(restored.exitCode, restored.stderr).toBe(0);
     const ready = readState(target, sessionId);
     expect(restored.stderr).toContain(
-      `Restored 1 file in your checkout.\n${readyToApplyMessage(sessionId, ready)}`,
+      `Restored 1 file in your checkout.\n${readyToApplyGuidance({ projectDir: target.projectDir, sessionId }, ready, '--plain').message}`,
     );
     expect(readFileSync(target.greetPath, 'utf8')).toBe(ORIGINAL_GREET);
     expect(existsSync(target.markerPath)).toBe(false);
@@ -275,10 +277,39 @@ describe('Apply killed mid-write', () => {
       const target = fixture;
       const { sessionId, backupId, workspacePath } = await crashMidApply(target, null, cut);
 
-      const retried = await cli(target, ['continue', sessionId, '--action', 'retry'], {
-        timeoutMs: CLI_TIMEOUT_MS,
+      const hookOutput = join(target.tmpDir, 'retry-command.json');
+      writeConfig(target.projectDir, {
+        ...loadConfig(target.projectDir).config,
+        hooks: {
+          on_halt: [
+            {
+              command: 'node',
+              args: [
+                '-e',
+                "const fs = require('node:fs'); const event = JSON.parse(fs.readFileSync(0,'utf8')).event; fs.writeFileSync(process.argv[1],JSON.stringify([event.resumeCommand,process.argv[2]]))",
+                hookOutput,
+                '$' + '{event.resumeCommand}',
+              ],
+              on_failure: 'warn',
+              timeout_ms: 10000,
+            },
+          ],
+        },
       });
+      const retried = await cli(
+        target,
+        ['continue', sessionId, '--action', 'retry', '--allow-hooks'],
+        {
+          timeoutMs: CLI_TIMEOUT_MS,
+        },
+      );
       expect(retried.exitCode, retried.stderr).toBe(0);
+      const retryCommand = `splitbrief continue ${sessionId} --project ${target.projectDir} --action retry --plain`;
+      const { events } = await readRunEvents({ projectDir: target.projectDir, sessionId });
+      expect
+        .soft(events.find((event) => event.type === 'recovery_prompted')?.resumeCommand)
+        .toBe(retryCommand);
+      expect(JSON.parse(readFileSync(hookOutput, 'utf8'))).toEqual([retryCommand, retryCommand]);
       expect(readFileSync(target.greetPath, 'utf8')).toBe(GREET_SOURCE);
       expect(readFileSync(target.markerPath, 'utf8')).toBe(MARKER_SOURCE);
       const closed = readState(target, sessionId);
@@ -350,7 +381,7 @@ describe('Apply killed mid-write', () => {
     expect(reopened.exitCode, reopened.stderr).toBe(1);
     expect(reopened.stderr).toContain('(apply-partial)');
     expect(reopened.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId} --action retry`,
+      `Continue with: splitbrief continue ${sessionId} --project ${target.projectDir} --action retry --plain`,
     );
     const halted = readState(target, sessionId);
     const issue = halted.pendingRecovery;

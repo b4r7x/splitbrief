@@ -3087,7 +3087,7 @@ describe('validate failure output', () => {
       expanded: false,
       ctx: { width: 44, viewportRows: 20, streaming },
     });
-    const notes = rows.map(rowText).slice(1).join('').replace(/\s+/g, ' ').trim();
+    const notes = rows.map(rowText).slice(1).join(' ').replace(/\s+/g, ' ').trim();
 
     expect(notes).toBe('lint pre-existing failure, test skipped (no affected test file found)');
     expect(rows.every((rowValue) => getTerminalCellWidth(rowText(rowValue)) <= 44)).toBe(true);
@@ -3489,9 +3489,8 @@ describe('review_completed rows', () => {
       ctx: { width: 40, viewportRows: 20, streaming },
     });
     expect(rows.map(rowText)).toEqual([
-      // The shared wrapper preserves the space at the wrap boundary.
-      'Blocking F1  The test file does not ',
-      '             contain the four ',
+      'Blocking F1  The test file does not',
+      '             contain the four',
       '             examples.',
       '',
       expect.stringMatching(/^Blocking F2 +npm test failed\.$/),

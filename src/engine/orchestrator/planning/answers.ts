@@ -58,11 +58,10 @@ export async function settle(
   outcome: PlanSessionOutcome | PlanSessionUnanswered,
 ): Promise<PlanningProducerResult> {
   const { wctx } = opts;
-  const { projectDir, sessionId, bus, config } = wctx;
-  const ref = { projectDir, sessionId };
+  const { projectDir, bus, config } = wctx;
   const halt = (issue: Parameters<typeof raisePlanningHalt>[2]): Terminal => ({
     disposition: 'terminal',
-    state: raisePlanningHalt({ ...ref, bus }, state, issue),
+    state: raisePlanningHalt(wctx, state, issue),
     outcome: 'halted',
   });
 

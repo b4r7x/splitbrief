@@ -6,7 +6,8 @@ import { writeConfigYamlText } from '#testing/helpers/config-io.js';
 import { makeSummary } from '#testing/helpers/factories/summary.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
-import { RESEARCH_FILE, sessionDir } from '../../paths.js';
+import { RETAINED_WORKSPACE_FILE, RESEARCH_FILE, sessionDir } from '../../paths.js';
+import type { RetainedWorkspace } from '../../schemas/retained-workspace.js';
 import type { WorkflowState } from '../../schemas/workflow/state.js';
 import { saveState } from '#testing/helpers/state-ops.js';
 import { saveSummary } from '../io.js';
@@ -134,5 +135,42 @@ describe('loadRunRecord', () => {
     writeConfigYamlText(tmp, 'version: 99\n');
 
     expect(readRunRecord(ref(), false).status.kind).toBe('open');
+  });
+
+  it('loads retainedProjectDir for isolated runs and ignores corrupt, null, or checkout records', () => {
+    project();
+    const retainedPath = join(sessionDir(tmp, SESSION_ID), RETAINED_WORKSPACE_FILE);
+    const original = '/Users/example/work/Bearer Foundation';
+    const retained: RetainedWorkspace = {
+      version: 1,
+      retained: true,
+      projectDir: original,
+      sessionId: SESSION_ID,
+      owner: { runId: SESSION_ID, buildSeat: 'a'.repeat(64) },
+      location: { kind: 'worktree' },
+      directory: { dev: 1, ino: 2, birthtimeMs: 3 },
+      snapshot: { head: '', files: [], dirtyFileContents: {} },
+      targetFiles: {},
+    };
+    withState({
+      workspace: { kind: 'worktree', path: join(tmp, 'wt'), base: { snapshotId: 'b', head: null } },
+    });
+    writeFileSync(retainedPath, JSON.stringify(retained));
+    expect(record().retainedProjectDir).toBe(original);
+
+    writeFileSync(retainedPath, 'null\n');
+    expect(record().retainedProjectDir).toBeUndefined();
+
+    writeFileSync(retainedPath, '{not json');
+    expect(record().retainedProjectDir).toBeUndefined();
+
+    writeFileSync(retainedPath, JSON.stringify({ ...retained, sessionId: 'other-session' }));
+    expect(record().retainedProjectDir).toBeUndefined();
+
+    withState({
+      workspace: { kind: 'checkout', path: original, base: { snapshotId: 'b', head: null } },
+    });
+    writeFileSync(retainedPath, JSON.stringify(retained));
+    expect(record().retainedProjectDir).toBeUndefined();
   });
 });

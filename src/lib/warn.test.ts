@@ -1,6 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableDebugLog, loggedDiagnostics } from '#testing/helpers/debug-log.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { continueRunCommand } from '../core/recovery/resume-command.js';
+import { sessionError } from '../core/sessions/errors.js';
+import { publication } from '../utils/display-text/publication.js';
+import { error } from '../utils/error.js';
+import { DEFAULT_REDACTION_MARKER, redactSecrets } from '../utils/redact/secrets.js';
 import { resetLoggerForTests } from './logger.js';
 import * as warn from './warn.js';
 import { installDiagnosticSink, warnError, warnStderr } from './warn.js';
@@ -166,4 +173,89 @@ describe('a line break in a warning', () => {
       `could not read the saved layout: Unexpected token ' ', "{"visible": tru " is not valid JSON\n`,
     ]);
   });
+});
+
+function shellArgv(command: string): string[] {
+  const output = execFileSync('/bin/sh', {
+    input: 'set -eu\nsplitbrief() { printf "%s\\0" splitbrief "$@"; }\n' + command,
+    encoding: 'utf8',
+  });
+  return output.split('\0').slice(0, -1);
+}
+
+describe('typed recovery commands in warnError', () => {
+  const credential = 'Bearer mF_9.B5f-4.1JqM';
+  const maskedCredential = `Bearer ${DEFAULT_REDACTION_MARKER}`;
+
+  it.each([
+    'project',
+    'Bearer Foundation',
+    'password=fixtures',
+    'sk-learn-classification-examples',
+  ])(
+    'keeps the real project in typed warning commands while masking prose and plain errors for %s',
+    (name) => {
+      enableDebugLog(projectDir);
+      const stderr = captureStderr();
+      const targetProject = join(projectDir, 'projects', name);
+      const ref = { projectDir: targetProject, sessionId: 'saved-run' };
+      const command = continueRunCommand(ref);
+      const commandText = String(command);
+      const typedProtected = error(
+        'unconfirmed-workspace-writes',
+        publication(
+          `SPLITBRIEF could not tell who wrote these protected files in ${targetProject}/workspace (${credential}): requirements.txt. Open `,
+          command,
+          ` in a terminal to decide. Plain copy: ${commandText}.`,
+        ),
+      );
+      const ordinaryProtected = new Error(typedProtected.message);
+      const lockError = sessionError.stillActive(ref, '--plain');
+
+      warnError(`Could not start the run (${credential})`, typedProtected, 'feedback');
+      warnError('Could not start the run', ordinaryProtected, 'feedback');
+      warnError('Could not start the run', lockError, 'feedback');
+
+      const [typedLine = '', ordinaryLine = '', lockLine = ''] = stderr.map((line) =>
+        line.trimEnd(),
+      );
+      const extracted = /Open (.+?) in a terminal to decide\./.exec(typedLine)?.[1];
+      expect(extracted).toBe(commandText);
+      expect(shellArgv(extracted ?? '')).toEqual([
+        'splitbrief',
+        'continue',
+        'saved-run',
+        '--project',
+        targetProject,
+      ]);
+      expect(typedLine).not.toContain(credential);
+      expect(typedLine).toContain(maskedCredential);
+      expect(typedLine).toContain(redactSecrets(`Plain copy: ${commandText}.`));
+      expect(typedLine.slice(0, typedLine.indexOf('Open '))).toBe(
+        redactSecrets(
+          `Could not start the run (${credential}): SPLITBRIEF could not tell who wrote these protected files in ${targetProject}/workspace (${credential}): requirements.txt. `,
+        ),
+      );
+
+      expect(ordinaryLine).toBe(
+        redactSecrets(`Could not start the run: ${typedProtected.message}`),
+      );
+
+      const lockCommand = /then run '(.+?)'\./.exec(lockLine)?.[1];
+      expect(lockCommand).toBeDefined();
+      expect(shellArgv(lockCommand ?? '')).toEqual([
+        'splitbrief',
+        'continue',
+        'saved-run',
+        '--project',
+        targetProject,
+        '--plain',
+      ]);
+
+      const logged = loggedDiagnostics(projectDir);
+      expect(logged[0]).toBe(typedLine);
+      expect(logged[1]).toBe(ordinaryLine);
+      expect(logged[2]).toBe(lockLine);
+    },
+  );
 });

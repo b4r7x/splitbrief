@@ -1,3 +1,4 @@
+import { headlessFlag } from '../../../../core/recovery/resume-command.js';
 import { randomUUID } from 'node:crypto';
 import { getIsolationStrategy } from '../../../../core/config/accessors/values.js';
 import { resolveReviewCadence } from '../../../../core/config/runtime/resolve.js';
@@ -35,7 +36,11 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   const { runtime } = opts.prepared;
   const feature = runtime.feature;
   const projectDir = opts.prepared.session.ref.projectDir;
-  const ref = { projectDir, sessionId };
+  const ref = {
+    projectDir,
+    sessionId,
+    continueMode: opts.headless ? headlessFlag(opts.plain) : undefined,
+  };
 
   initLogger(projectDir);
   ensureSplitbriefDir(projectDir);
@@ -83,7 +88,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   }
   const steerId = opts.steer?.text.trim() ? randomUUID() : undefined;
   const continuation = await resumeContinuation({
-    ref: { projectDir, sessionId },
+    ref,
     state: settled.savedState,
     steer: opts.steer,
     steerId,
@@ -128,9 +133,8 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     opts,
     steerId,
     config,
-    projectDir,
+    ...ref,
     workspaceDir: planningWorkspace ? runCodeDir(projectDir, recorded?.workspace) : projectDir,
-    sessionId,
     bus,
     customRuntime,
     modelCache,
@@ -233,9 +237,8 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   // A continue carries no runtime `@file` context; the state kept the one the run started with.
   const plannerContext = runtime.plannerContext ?? state.plannerContext;
   const wctx: WorkflowContext = {
-    projectDir,
+    ...ref,
     workspaceDir,
-    sessionId,
     config,
     isolation,
     callbacks: runCallbacks,

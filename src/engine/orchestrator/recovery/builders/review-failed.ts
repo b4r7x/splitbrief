@@ -1,6 +1,7 @@
 import { recoveryActionLabel } from '../../../../core/recovery/action-label.js';
 import {
   reviewName,
+  reviewFixQuestion,
   reviewNoProgressCause,
   reviewSeatNoImagesCause,
   reviewUnverifiedCause,
@@ -31,6 +32,7 @@ export interface ReviewFailedRecoveryOptions extends RecoveryBuilderBase {
   phase?: Phase | undefined;
   /** Blocking findings the review reported. Absent when it reached no verdict at all. */
   blocking?: number | undefined;
+  fixRound?: { spent: number; work: NonNullable<RecoveryIssue['proposedFix']> } | undefined;
   details?: readonly string[] | undefined;
   /** Why the review reached no verdict, when it reached none. */
   failure?: NoVerdictReviewFailure | undefined;
@@ -114,57 +116,64 @@ export function buildReviewFailedRecoveryIssue(opts: ReviewFailedRecoveryOptions
   const blocking = opts.blocking ?? 0;
   const noImages = opts.reviewSeatNoImages === true;
   const actions = haltActions('review-failed', [
-    noImages ? 'retry-same-worker' : 'revise',
+    opts.fixRound === undefined ? (noImages ? 'retry-same-worker' : 'revise') : 'fix-once',
+    opts.fixRound === undefined ? undefined : 'keep-fixing',
     opts.acceptAsIs === true ? 'accept-as-is' : undefined,
     opts.cannot === undefined && opts.question !== undefined ? 'decide-for-me' : undefined,
     'end-run',
   ]);
   const review = reviewName(opts);
   const message =
-    opts.noProgress !== undefined
-      ? reviewNoProgressCause(review, opts.noProgress, opts.fixCycle)
-      : noImages
-        ? reviewSeatNoImagesCause(review)
-            .map((span) => span.text)
-            .join('')
-        : opts.unverified !== undefined
-          ? reviewUnverifiedCause(review, opts.unverified)
-          : reviewFailedCause(review, blocking);
-  return createRecoveryIssue({
-    id: opts.id,
-    seat: noImages ? 'review' : 'build',
-    reason: 'review-failed',
-    phase: opts.phase ?? 'final-review',
-    files: [],
-    affectedTaskIds: [],
-    message,
-    details: [
-      ...(opts.cannot === undefined ? [] : [cannotDetail('planner', opts.cannot)]),
-      ...(opts.question === undefined
-        ? []
-        : [
-            'The review asked a question this run has no way to answer.',
-            `Question: ${opts.question}`,
-          ]),
-      ...(opts.details ?? []),
-      ...(noImages
-        ? [`${REVIEW_SEAT_IMAGE_FIX}, then choose ${recoveryActionLabel('retry-same-worker')}.`]
-        : []),
-    ],
-    facts: compactFacts({
-      blocking,
-      noProgress: opts.noProgress?.join(','),
-      fixCycle: opts.fixCycle,
-      cannot: opts.cannot,
-      cannotBy: opts.cannot === undefined ? undefined : 'planner',
-      question: opts.question,
-      unverified: opts.unverified,
-      reviewSeatNoImages: noImages || undefined,
-      reviewScope: opts.scope,
-      afterTaskId: opts.afterTaskId,
+    opts.fixRound !== undefined
+      ? reviewFixQuestion(opts.fixRound.spent)
+      : opts.noProgress !== undefined
+        ? reviewNoProgressCause(review, opts.noProgress, opts.fixCycle)
+        : noImages
+          ? reviewSeatNoImagesCause(review)
+              .map((span) => span.text)
+              .join('')
+          : opts.unverified !== undefined
+            ? reviewUnverifiedCause(review, opts.unverified)
+            : reviewFailedCause(review, blocking);
+  return {
+    ...createRecoveryIssue({
+      id: opts.id,
+      seat: noImages ? 'review' : 'build',
+      reason: 'review-failed',
+      phase: opts.phase ?? 'final-review',
+      files: [],
+      affectedTaskIds: [],
+      message,
+      details: [
+        ...(opts.cannot === undefined ? [] : [cannotDetail('planner', opts.cannot)]),
+        ...(opts.question === undefined
+          ? []
+          : [
+              'The review asked a question this run has no way to answer.',
+              `Question: ${opts.question}`,
+            ]),
+        ...(opts.details ?? []),
+        ...(noImages
+          ? [`${REVIEW_SEAT_IMAGE_FIX}, then choose ${recoveryActionLabel('retry-same-worker')}.`]
+          : []),
+      ],
+      facts: compactFacts({
+        blocking,
+        fixRoundsSpent: opts.fixRound?.spent,
+        noProgress: opts.noProgress?.join(','),
+        fixCycle: opts.fixCycle,
+        cannot: opts.cannot,
+        cannotBy: opts.cannot === undefined ? undefined : 'planner',
+        question: opts.question,
+        unverified: opts.unverified,
+        reviewSeatNoImages: noImages || undefined,
+        reviewScope: opts.scope,
+        afterTaskId: opts.afterTaskId,
+      }),
+      availableActions: actions,
+      recommendedAction: chooseRecommended(actions),
+      createdAt: opts.createdAt,
     }),
-    availableActions: actions,
-    recommendedAction: chooseRecommended(actions),
-    createdAt: opts.createdAt,
-  });
+    ...(opts.fixRound !== undefined && { proposedFix: opts.fixRound.work }),
+  };
 }

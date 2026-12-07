@@ -155,7 +155,7 @@ describe('fullSuiteRowBlock', () => {
 
       const rows = block.createRows(0, block.rowCount);
       expect(rows.map(rowText)).toEqual([
-        'Reviewer check V3 · node --test ',
+        'Reviewer check V3 · node --test',
         '  test/member.test.js · passed · 0.1s',
       ]);
       for (const row of rows) {
@@ -261,7 +261,7 @@ describe('fullSuiteRowBlock', () => {
       const block = fullSuiteRowBlock('check', event, width);
       if (block === null) throw new Error('Expected a verify check block');
       expect(block.createRows(0, block.rowCount).map(rowText)).toEqual([
-        'Verify V2 · npm run test:integration · 1 new, ',
+        'Verify V2 · npm run test:integration · 1 new,',
         '  2 pre-existing · 21.4s',
       ]);
     },
@@ -287,7 +287,7 @@ describe('fullSuiteRowBlock', () => {
       },
       width: 79,
       expected: [
-        'Reviewer check V1 · npm run lint · refused · runs the package script lint, ',
+        'Reviewer check V1 · npm run lint · refused · runs the package script lint,',
         '  and this run changed package.json',
       ],
     },
@@ -311,7 +311,7 @@ describe('fullSuiteRowBlock', () => {
       },
       width: 65,
       expected: [
-        'Fix check V2 · npm run test-ci · failed\u00a0· 1\u00a0failure ',
+        'Fix check V2 · npm run test-ci · failed\u00a0·\u00a01\u00a0failure',
         '  1\u00a0left\u00a0to\u00a0T025 · 3m\u00a00s',
       ],
     },
@@ -333,7 +333,7 @@ describe('fullSuiteRowBlock', () => {
       },
       width: 79,
       expected: [
-        'Fix check V2 · npm run test-ci · 2\u00a0failures\u00a0gone ',
+        'Fix check V2 · npm run test-ci · 2\u00a0failures\u00a0gone',
         '  3\u00a0others\u00a0left\u00a0for\u00a0their\u00a0fix\u00a0briefs\u00a0or\u00a0the\u00a0next\u00a0review · 3m\u00a00s',
       ],
     },
@@ -351,7 +351,7 @@ describe('fullSuiteRowBlock', () => {
         duration: 180_000,
       },
       width: 65,
-      expected: ['Base re-run V2 · npm run test-ci · passes at the run base ', '  3m\u00a00s'],
+      expected: ['Base re-run V2 · npm run test-ci · passes at the run base', '  3m\u00a00s'],
     },
     {
       name: 'base re-run with its failing tests',
@@ -371,9 +371,9 @@ describe('fullSuiteRowBlock', () => {
       },
       width: 65,
       expected: [
-        'Base re-run V2 · npm run test-ci · pre-existing · 2.0s · the ',
+        'Base re-run V2 · npm run test-ci · pre-existing · 2.0s · the',
         "  failure also fails before this run's changes",
-        '  pre-existing · legacy/report-suite.mjs::legacy report > ',
+        '  pre-existing · legacy/report-suite.mjs::legacy report >',
         '                 total matches the ledger',
       ],
     },
@@ -396,7 +396,7 @@ describe('fullSuiteRowBlock', () => {
       },
       width: 65,
       expected: [
-        'Reviewer check V2 · npm run test-ci · 1\u00a0new, 1\u00a0pre-existing ',
+        'Reviewer check V2 · npm run test-ci · 1\u00a0new, 1\u00a0pre-existing',
         '  2.0s',
         '           new · src/ledger.test.ts::adds',
         '  pre-existing · legacy/report.test.ts::totals',

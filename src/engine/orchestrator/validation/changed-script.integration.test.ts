@@ -1,4 +1,13 @@
-import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  readFileSync,
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withApplyRun, type ApplyRun } from '#testing/helpers/apply-run.js';
@@ -62,6 +71,23 @@ const MAVEN = {
 };
 
 describe('changedDefinitionRefusal', () => {
+  it('admits a setup-only ignore definition and refuses a real definition edit', async () => {
+    const original = '# project rules\n';
+    await withApplyRun(
+      { '.gitignore': original },
+      { sessionId: 'ignore-definition' },
+      async (run) => {
+        const path = join(run.ws, '.gitignore');
+        expect(readFileSync(path, 'utf8')).toBe(original + '.splitbrief/\n');
+        expect(await refusal(run, 'python .gitignore')).toBeNull();
+        appendFileSync(path, '# revised\n');
+        expect(await refusal(run, 'python .gitignore')).toBe(
+          'runs .gitignore, which this run changed',
+        );
+      },
+    );
+  });
+
   it('admits a package script when package.json is the one the run started from', async () => {
     await withApplyRun(
       { 'package.json': PACKAGE },
@@ -695,6 +721,28 @@ describe('changedDefinitionRefusal', () => {
         write(run.ws, 'Makefile', 'test:\n\ttrue\n');
         expect(await refusal(run, 'composer exec make test')).toBe(
           'runs make on Makefile, which this run changed',
+        );
+      },
+    );
+  });
+
+  it('keeps validation contents-only: admits an executable-bit change on an unchanged script and refuses a symlinked base script', async () => {
+    await withApplyRun(
+      { 'manage.py': 'print("test")\n', 'scripts/target.py': 'print("base")\n' },
+      {
+        sessionId: 'sess-contents-only-validation',
+        atBase: (dir) => {
+          chmodSync(join(dir, 'manage.py'), 0o644);
+          symlinkSync('scripts/target.py', join(dir, 'linked.py'));
+        },
+      },
+      async (run) => {
+        chmodSync(join(run.ws, 'manage.py'), 0o755);
+        expect(await refusal(run, 'python manage.py test')).toBeNull();
+
+        write(run.ws, 'scripts/target.py', 'print("mutated")\n');
+        expect(await refusal(run, 'python linked.py test')).toBe(
+          'runs linked.py, which the run base does not hold',
         );
       },
     );

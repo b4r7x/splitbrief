@@ -1,5 +1,11 @@
 import { takeUtf8PrefixBytes } from '../lib/process/utf8-prefix.js';
-import { redactSecretsWithMetadata } from '../utils/redact/secrets.js';
+import {
+  bindPublication,
+  fieldPublication,
+  isPublication,
+  publishText,
+  type Publication,
+} from '../utils/display-text/publication.js';
 import {
   SESSION_LOG_MAX_ENTRY_BYTES,
   SESSION_LOG_MAX_STRING_BYTES,
@@ -16,7 +22,6 @@ export const CALL_STDOUT_JSON_MAX_PUBLIC_STRING_BYTES = 32 * 1024;
 export const CALL_HOOKS_MAX_PUBLIC_STRING_BYTES = 16 * 1024;
 export const CALL_SESSION_LOG_MAX_PUBLIC_STRING_BYTES = SESSION_LOG_MAX_STRING_BYTES;
 
-export const CALL_CONSUMER_REDACTION_MARKER = '***REDACTED***';
 export const CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER = '\n[... oversized string truncated ...]';
 export const CALL_CONSUMER_OVERSIZED_PAYLOAD_PLACEHOLDER = '[... oversized payload omitted ...]';
 const CALL_CONSUMER_UNSUPPORTED_VALUE_PLACEHOLDER = '[... unsupported payload value omitted ...]';
@@ -170,6 +175,7 @@ function normalizePublicPayloadValue(
   state: PayloadTransformState,
 ): PayloadTransformValue {
   if (value === null) return null;
+  if (isPublication(value)) return sanitizeString(value, state);
 
   switch (typeof value) {
     case 'string':
@@ -207,8 +213,16 @@ function normalizeObjectPayloadValue(value: object, state: PayloadTransformState
 
     const output: { [key: string]: PublicPayload } = {};
     for (const [key, item] of Object.entries(value)) {
-      const next = normalizePublicPayloadValue(item, state);
-      if (next !== OMIT_VALUE) output[sanitizeString(key, state)] = next;
+      const source = typeof item === 'string' ? fieldPublication(value, key, item) : item;
+      if (isPublication(source)) {
+        const name = sanitizeString(key, state);
+        output[name] = sanitizeString(source, state, (retained) =>
+          bindPublication(output, name, retained),
+        );
+      } else {
+        const next = normalizePublicPayloadValue(source, state);
+        if (next !== OMIT_VALUE) output[sanitizeString(key, state)] = next;
+      }
     }
     return output;
   } finally {
@@ -216,13 +230,17 @@ function normalizeObjectPayloadValue(value: object, state: PayloadTransformState
   }
 }
 
-function sanitizeString(value: string, state: PayloadTransformState): string {
-  const clean = stripPublicStringControls(value);
-  const redacted = redactSecretsWithMetadata(clean, { marker: CALL_CONSUMER_REDACTION_MARKER });
+function sanitizeString(
+  value: string | Publication,
+  state: PayloadTransformState,
+  retain?: (value: Publication) => void,
+): string {
+  const redacted = publishText(value, stripPublicStringControls);
   if (redacted.redacted) state.redacted = true;
 
   const bounded = truncateUtf8String(redacted.text, state.maxStringBytes);
   if (bounded.truncated) state.truncated = true;
+  else if (redacted.publication !== undefined) retain?.(redacted.publication);
   return bounded.text;
 }
 

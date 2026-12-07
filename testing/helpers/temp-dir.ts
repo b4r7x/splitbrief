@@ -47,6 +47,11 @@ export function createTempDir(prefix: string): string {
   return dir;
 }
 
+/** The CLI resolves the project directory before passing it to the engine. */
+export function createTempProjectDir(prefix: string): string {
+  return realpathSync(createTempDir(prefix));
+}
+
 /** Normalize macOS's /private aliases when comparing temporary paths. */
 export function normalizeMacTmpPath(path: string | null): string | null {
   return path?.replace(/^\/private(\/(?:tmp|var)\/)/, '$1') ?? null;

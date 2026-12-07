@@ -36,7 +36,7 @@ describe('e2e: a checkout whose git state changes during an implementer call', (
       `Needs you (checkout-changed): Repository changed under T001 · branch ${ESCAPED_BRANCH}`,
     );
     expect(halted.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId} --action retry`,
+      `Continue with: splitbrief continue ${sessionId} --project ${fixture.projectDir} --action retry`,
     );
     expect(halted.stdout).not.toContain('task T001: done');
     expect(

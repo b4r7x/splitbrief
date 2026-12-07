@@ -68,6 +68,7 @@ export async function haltFailedReview(args: {
   cannot?: string | undefined;
   question?: string | undefined;
   details?: readonly string[] | undefined;
+  fixRound?: Parameters<typeof buildReviewFailedRecoveryIssue>[0]['fixRound'];
 }): Promise<WorkflowState> {
   const ref = { projectDir: args.wctx.projectDir, sessionId: args.wctx.sessionId };
   const scheduled = args.state.review?.scope === 'task' && args.state.phase === 'implementing';
@@ -108,6 +109,7 @@ export async function haltFailedReview(args: {
     ...(args.cannot !== undefined && { cannot: args.cannot }),
     ...(args.question !== undefined && { question: args.question }),
     details,
+    fixRound: args.fixRound,
     acceptAsIs: !scheduled && !args.redInputs.some((input) => input.source === 'apply'),
     scope: scheduled ? 'task' : 'final',
     ...(scheduled && { afterTaskId: args.state.review?.afterTaskId }),
@@ -118,7 +120,7 @@ export async function haltFailedReview(args: {
     message: `${issue.message}; see ${REVIEW_FILE}`,
     safety: { category: 'recovery', code: 'review_failed' },
   });
-  return raisePendingRecovery({ ...ref, bus: args.wctx.bus }, state, issue, args.setTrackedState);
+  return raisePendingRecovery(args.wctx, state, issue, args.setTrackedState);
 }
 
 export async function haltVerdictlessReview(args: {
@@ -151,7 +153,7 @@ export async function haltVerdictlessReview(args: {
       }),
       createdAt: nowIso(),
     });
-    return raisePendingRecovery(ref, state, issue, setTrackedState);
+    return raisePendingRecovery(wctx, state, issue, setTrackedState);
   }
   if (failure?.kind === 'seat-protocol-error')
     return haltSeatProtocolError({ wctx, state, setTrackedState, error: failure.error });
@@ -177,7 +179,7 @@ export async function haltVerdictlessReview(args: {
       resetAt: failure.diagnosis.resetsAt?.toISOString(),
       safety: { category: 'recovery', code: 'review_failed' },
     });
-    return raisePendingRecovery(ref, state, issue, setTrackedState);
+    return raisePendingRecovery(wctx, state, issue, setTrackedState);
   }
   if (failure !== undefined) {
     const issue = buildReviewFailedRecoveryIssue({
@@ -186,7 +188,7 @@ export async function haltVerdictlessReview(args: {
       ...judged,
       createdAt: nowIso(),
     });
-    return raisePendingRecovery(ref, state, issue, setTrackedState);
+    return raisePendingRecovery(wctx, state, issue, setTrackedState);
   }
   return undefined;
 }

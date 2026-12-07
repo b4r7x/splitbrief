@@ -306,7 +306,14 @@ describe('a run at rest whose project folder moves away', () => {
       .replace(/\s*[│|]\s*/g, ' ')
       .replace(/\s+/g, ' ');
     expect(warning).toContain('Draft not saved: the project folder');
-    expect(warning).toContain('is gone · .splitbrief');
+    expect(warning).toMatch(
+      /is gone (?:· )?\.splitbrief\/sessions\/project-gone-session\/draft\.json/u,
+    );
+    expect(
+      frame()
+        .split('\n')
+        .filter((line) => /\s·\s*[│|]?\s*$/u.test(line)),
+    ).toEqual([]);
     expect(existsSync(projectDir)).toBe(false);
     expect(prepareResume).not.toHaveBeenCalled();
     expect(runWorkflow).not.toHaveBeenCalled();

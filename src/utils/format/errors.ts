@@ -1,3 +1,4 @@
+import { fieldPublication, type Publication } from '../display-text/publication.js';
 import {
   sanitizeTerminalDiagnosticText,
   type TerminalDiagnosticTextOptions,
@@ -59,10 +60,10 @@ function errorFile(err: Error): string | undefined {
 }
 
 /** A `write` or `fsync` error names no file: its words alone, after the caller's label. */
-function errorText(err: unknown): string {
+export function errorText(err: unknown): string | Publication {
   if (!(err instanceof Error)) return String(err);
   const reason = fileErrorReason(err);
-  if (reason === undefined) return err.message;
+  if (reason === undefined) return fieldPublication(err, 'message', err.message);
   const file = errorFile(err);
   return file === undefined ? reason : fileFailure(reason, file);
 }

@@ -1,6 +1,7 @@
 import { Box } from 'ink';
 import { glyph } from '../lib/glyphs.js';
 import type { FeedbackSeverity, FeedbackState } from '../stores/ui/feedback.js';
+import { fieldPublication } from '../utils/display-text/publication.js';
 import { sanitizeTerminalDisplayText } from '../utils/display-text/sanitize.js';
 import { getTerminalCellWidth } from '../utils/display-text/width.js';
 import { filePathUrl } from '../utils/path/links.js';
@@ -98,7 +99,9 @@ export function layoutPanelNotice(
 ): NoticeLayout | null {
   if (feedback.message === null) return null;
   return layoutNotice(
-    sanitizeTerminalDisplayText(feedback.message, { preserveLineBreaks: true }),
+    sanitizeTerminalDisplayText(fieldPublication(feedback, 'message', feedback.message), {
+      preserveLineBreaks: true,
+    }),
     feedback.severity,
     {
       maxWidth: width,

@@ -21,7 +21,7 @@ import {
   captureChangeBlocker,
   readChangeEntry,
 } from '../approval/file-snapshots/entry/read.js';
-import { stripGitignoreBookkeeping } from '../approval/staged-project/gitignore.js';
+import { normalizeGitignoreEntry } from '../approval/staged-project/gitignore.js';
 import { workspaceEntryOptions } from '../run/workspace.js';
 import { readApplyEntry } from './entry-read.js';
 
@@ -64,12 +64,13 @@ export async function normalizeWorkspaceEntry(
 ): Promise<ChangeEntry> {
   if (path !== '.gitignore' || entry.kind !== 'file') return entry;
   const baseEntry = base.get(path) ?? { kind: 'absent' };
-  const baseBytes = await readBaseBytes(path, baseEntry);
-  const bytes = Buffer.from(
-    stripGitignoreBookkeeping(entry.bytes.toString('utf8'), baseBytes?.toString('utf8') ?? null),
+  return normalizeGitignoreEntry(
+    entry,
+    path,
+    baseEntry.kind === 'file'
+      ? { kind: 'file', bytes: await readBaseBytes(path, baseEntry) }
+      : baseEntry,
   );
-  if (bytes.length === 0 && baseEntry.kind === 'absent') return { kind: 'absent' };
-  return { kind: 'file', bytes, sha256: sha256Hex(bytes), mode: entry.mode & 0o777 };
 }
 
 async function captureCheckoutState(

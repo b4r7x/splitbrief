@@ -47,11 +47,10 @@ export function raisePendingRecovery(
   const next = transitionAndSave(scope, state, { type: 'SET_PENDING_RECOVERY', issue });
   publishRecoveryPrompted(
     { bus: scope.bus, phase: next.phase },
-    scope.sessionId,
+    scope,
     issue,
     // Only a brief, the planning session or a seat review raises a halt: never a pass under REVIEW None.
     resumeStep(next, false),
-    false,
   );
   setTrackedState?.(next);
   return next;

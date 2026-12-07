@@ -523,20 +523,16 @@ splitbrief start --json --allow-hooks "regenerate API client from openapi.yaml" 
   | tee events.ndjson
 ```
 
-**Example for a run ready to apply, with some fields omitted.**
+A JSON start opens with `readiness_report`, streams workflow events, and closes with `result`. When the run is ready to apply, use `applyCommand` or `discardCommand` from the `ready_to_apply` record. Both commands work from any folder.
 
-```
-{"type":"readiness_report","sessionId":"2026-11-20-regenerate-api-client","report":{"status":"ready"}}
-{"type":"event","data":{"type":"workflow_started","ts":1745692800000,"phase":"planning","feature":"regenerate API client from openapi.yaml"}}
-{"type":"event","data":{"type":"plan_approved","ts":1745692840100,"phase":"reviewing-plan"}}
-{"type":"event","data":{"type":"task_completed","ts":1745692902300,"phase":"implementing","taskId":"T001"}}
-…
-{"type":"event","data":{"type":"workflow_complete","ts":1745692980000,"phase":"complete"}}
-{"type":"ready_to_apply","sessionId":"2026-11-20-regenerate-api-client","override":false,"applyCommand":"splitbrief continue 2026-11-20-regenerate-api-client --action apply","discardCommand":"splitbrief continue 2026-11-20-regenerate-api-client --action discard"}
-{"type":"result","sessionId":"2026-11-20-regenerate-api-client","outcome":"success","exitCode":0,"status":{"kind":"ready-to-apply","override":false},"reviewStatus":"passed"}
+For example, these are the last two records after restoring a run that passed review to its ready state.
+
+```jsonl
+{"type":"ready_to_apply","sessionId":"2026-09-13-api-client","override":false,"applyCommand":"splitbrief continue 2026-09-13-api-client --project '/private/tmp/Team Project' --action apply --json","discardCommand":"splitbrief continue 2026-09-13-api-client --project '/private/tmp/Team Project' --action discard --json"}
+{"type":"result","sessionId":"2026-09-13-api-client","outcome":"success","exitCode":0,"status":{"kind":"ready-to-apply","override":false},"reviewStatus":"passed"}
 ```
 
-A script can read the saved run ID on the first line and the command outcome on the last line. Each event comes wrapped as `{"type":"event","data":<event>}`. The other records, such as `input_required`, `recovery_required` and `error`, carry their own `type` at the top. `--json` requires a feature argument and replaces the TUI sink with NDJSON-on-stdout. The on-disk JSONL log is still written. `--allow-hooks` skips the interactive trust prompt. The plan card is approved unattended; set `workflow.approve: none` in the CI config to skip it. Planning rounds use their default answers. Read `data.qa` on a `user_message` event for the questions and answers sent to the planner. A saved round that needs your reply emits `input_required` and exits with code 1. A seat call has no default end. Set the CI job's own timeout, or set `idleKillMs` or `timeout` on each seat. SIGINT and SIGTERM stop the run resumably, print `Run <id> stopped. Continue with: splitbrief continue <id>` on stderr, and exit `130` or `143`.
+A script can read the saved run ID on the first line and the command outcome on the last line. Each event comes wrapped as `{"type":"event","data":<event>}`. The other records, such as `input_required`, `recovery_required` and `error`, carry their own `type` at the top. `--json` requires a feature argument and replaces the TUI sink with NDJSON-on-stdout. The on-disk JSONL log is still written. `--allow-hooks` skips the interactive trust prompt. The plan card is approved unattended; set `workflow.approve: none` in the CI config to skip it. Planning rounds use their default answers. Read `data.qa` on a `user_message` event for the questions and answers sent to the planner. A saved round that needs your reply emits `input_required` and exits with code 1. A seat call has no default end. Set the CI job's own timeout, or set `idleKillMs` or `timeout` on each seat. SIGINT and SIGTERM stop the run and exit `130` or `143`. The restart command on stderr names the project and keeps `--json`.
 
 **Variations:** `CI=1` env var auto-disables fullscreen mode even without `--json`.
 
@@ -589,7 +585,7 @@ splitbrief start --plain "..." | tail -1                    # the closing line
 
 `--plain` and `--json` are two renderings of one stream and cannot share stdout — passing both exits `2` with `--plain and --json cannot be combined; choose one output mode.`
 
-**Variations:** `splitbrief resume --plain` and `splitbrief continue --plain` render a resumed run the same way. A resume that lands on a different crew than the one that started the run prints `PLAN seat changed <old> → <new>; context will be rebuilt` to stderr first, so redirect stderr if you want stdout alone.
+**Variations:** `splitbrief resume --plain` and `splitbrief continue --plain` render a resumed run the same way. On a halt, the printed command names the project and keeps `--plain` for a headless action. A resume that lands on a different crew than the one that started the run prints `PLAN seat changed <old> → <new>; context will be rebuilt` to stderr first, so redirect stderr if you want stdout alone.
 
 **See also:** [docs/CLI-REFERENCE.md](./CLI-REFERENCE.md) §Plain output stream, recipe 18.
 
@@ -602,26 +598,18 @@ splitbrief start --plain "..." | tail -1                    # the closing line
 **Run:** the halt tells you the command. Every headless run that stops on a recovery writes the halt, the recommended action and the command to stderr, and exits `1`:
 
 ```
-Needs you (retry-exhausted): T002 failed
+Error: Needs you (retry-exhausted): T001 failed
 Recommended: skip-current-task
-Continue with: splitbrief continue 2026-09-13-rate-limiter --action skip [--plain|--json]
+Continue with: splitbrief continue 2026-09-13-skip --project '/private/tmp/Team Project' --action skip --plain
 ```
 
-Paste the `Continue with:` line, choosing the rendering you want:
+From any folder, paste the command after `Continue with:`. Keep the quotes around the project path.
 
 ```bash
-splitbrief continue 2026-09-13-rate-limiter --action skip --plain
+splitbrief continue 2026-09-13-skip --project '/private/tmp/Team Project' --action skip --plain
 ```
 
-**You'll see:** the action is applied to the pending recovery — the same transition the panel would make — and the run continues from the state it produced:
-
-```
-phase: implementing
-task T003: done (1 of 1 checks passed)
-phase: final-review
-review: passed
-done: 2 tasks
-```
+The run skips the blocked brief and continues in plain mode.
 
 **The actions `continue` can take on a halt:**
 
@@ -630,15 +618,17 @@ done: 2 tasks
 | `skip` | `skip-current-task` — marks the blocked brief skipped, records evidence, and moves on |
 | `retry` | `retry-same-worker`. Retries the recorded PLAN or REVIEW step when the halt has no brief. For a parked BUILD attempt on a *Seat down* halt, keeps its files and attempt number. Other BUILD retries reset and rerun the matching brief. |
 | `restore` | `restore-backup` — after a partial Apply (`apply-partial`), puts back the checkout files Apply replaced, from the Apply backup |
-| `switch-seat:<tool>[:<model>]` | Moves the blocked seat to another detected tool, then reruns the brief there — the answer to a quota halt |
+| `switch-seat:<tool>[:<model>][@<word>]` | Moves the blocked seat to another detected tool, then reruns the brief there — the answer to a quota halt |
+| `fix-once` | At the fix-round question, approve one more round. |
+| `keep-fixing` | At the fix-round question, approve further rounds until the review passes. |
 | `accept-as-is` | On a halt that offers **Accept as is**, records the accept with the open findings and each red check. A worktree or staged-copy run is then ready to apply, and a checkout run closes. The run does not go on. |
 | `end-run` | Closes an open run and starts nothing. Unapplied workspace changes stay in `run.patch`; checkout-mode changes stay on disk. Refuses an unfinished Apply: restore or retry Apply first. |
 
 **Accept a failed final review:** when the halt offers **Accept as is**, two commands keep the result without a TUI:
 
 ```bash
-splitbrief continue 2026-09-13-rate-limiter --action accept-as-is
-splitbrief continue 2026-09-13-rate-limiter --action apply-as-is
+splitbrief continue 2026-09-13-rate-limiter --project '/private/tmp/Team Project' --action accept-as-is --json
+splitbrief continue 2026-09-13-rate-limiter --project '/private/tmp/Team Project' --action apply-as-is --json
 ```
 
 The first command records the accept and exits `0`. On stderr it prints the accept in one sentence, then the lines that apply or discard the run:
@@ -646,13 +636,13 @@ The first command records the accept and exits `0`. On stderr it prints the acce
 ```
 Run accepted as is with 1 red check and 1 open finding: V1 failed · npm test · Error: 2 specs failed; The signup route accepts an empty address.
 Run 2026-09-13-rate-limiter is ready to apply.
-Apply with: splitbrief continue 2026-09-13-rate-limiter --action apply-as-is
-Discard with: splitbrief continue 2026-09-13-rate-limiter --action discard
+Apply with: splitbrief continue 2026-09-13-rate-limiter --project '/private/tmp/Team Project' --action apply-as-is --json
+Discard with: splitbrief continue 2026-09-13-rate-limiter --project '/private/tmp/Team Project' --action discard --json
 ```
 
 The second command prints the same sentence first, and the word is the confirmation. Apply then runs as it does for `--action apply`. On an accepted run, `--action apply` exits `1` and names `--action apply-as-is`. A checkout run has no Apply: the first command closes it and prints `Run <id> closed.`.
 
-**Variations:** `--action` is a `continue` flag; `resume` has no equivalent, and a bare `splitbrief resume --plain` on a session with a pending recovery prints the same lines and exits `1`. A halt that offers Accept as is prints one more line, `Accept as is: splitbrief continue <session> --action accept-as-is [--plain|--json]`. An action the issue does not allow exits `1` with `Recovery action "<action>" is not available for <reason>.` With `--json`, the `recovery_required` record of the halt lists the actions that the halt offers in `availableActions`. A value that is not a continue action exits `2` with `'<value>' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, end-run, apply, apply-as-is, or discard.` A recovery whose recommended action is a row of the recovery panel prints `Continue with: splitbrief continue <session>, then choose <row> in the recovery panel` instead — `Continue`, for example — with no `[--plain|--json]`, because the panel needs the TUI.
+**Variations:** `--action` is a `continue` flag; `resume` has no equivalent, and a bare `splitbrief resume --plain` on a session with a pending recovery prints the same lines and exits `1`. A halt that offers **Accept as is** prints a separate command for that choice. An action the issue does not allow exits `1` with `Recovery action "<action>" is not available for <reason>.` With `--json`, the `recovery_required` record of the halt lists the actions that the halt offers in `availableActions`. A value that is not a continue action exits `2` with `'<value>' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], fix-once, keep-fixing, accept-as-is, end-run, apply, apply-as-is, or discard.` When a decision needs the recovery panel, run the printed command in a terminal. It names the project and omits the action and output mode. The next line names the row to choose.
 
 **See also:** [docs/CLI-REFERENCE.md](./CLI-REFERENCE.md#splitbrief-continue), [Run guide](./FEATURES.md#recovery-stops).
 

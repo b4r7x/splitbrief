@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import { getCurrentDiff, getDiffSince, getCommittedFilesSince } from './diff.js';
@@ -53,6 +53,21 @@ describe('getCurrentDiff', () => {
     expect(diff).not.toContain(esc);
     expect(diff).toContain('changed');
     expect(diff).toContain('BRANDNEW');
+  });
+
+  it('diffs an untracked directory link by its target for both workspace comparisons', async () => {
+    const dir = tracked(setupGitRepo());
+    mkdirSync(join(dir, 'moved'));
+    writeFileSync(join(dir, 'moved/null'), 'inside the directory');
+    symlinkSync('moved', join(dir, 'old'));
+    for (const diff of [
+      await getCurrentDiff(dir, ['old']),
+      await getDiffSince(dir, 'HEAD', ['old']),
+    ]) {
+      expect(diff).toContain('new file mode 120000');
+      expect(diff).toContain('+moved');
+      expect(diff).not.toContain('inside the directory');
+    }
   });
 
   it('keeps the untracked diffs in input order beyond the launch pool', async () => {

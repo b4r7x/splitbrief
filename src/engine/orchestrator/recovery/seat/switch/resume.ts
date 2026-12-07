@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../../../../core/recovery/resume-command.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Config } from '../../../../../core/schemas/config.js';
 import {
@@ -56,23 +57,23 @@ export type SwitchSeatResumeResult =
       } & UnswitchedOutcome
     >;
 
-export type SwitchSeatResumeInput = Readonly<{
-  projectDir: string;
-  sessionId: string;
-  state: WorkflowState;
-  bus: EventBus;
-  config: Config;
-  candidate?: SeatSwapCandidate | undefined;
-  selection?: 'command' | 'offer' | undefined;
-  configOverrides?: CLIOverrides | undefined;
-  configWarnings?: readonly EffectiveConfigWarning[] | undefined;
-  policy: Extract<PreparationPolicy, { purpose: 'resume' }>;
-  signal: AbortSignal;
-  prepare?: typeof prepareExecution | undefined;
-  configure?: ((plan: SeatSwitchPlan) => Config) | undefined;
-  /** The one-seat writer; a test drives a conflict or an abort here. */
-  writeSeat?: typeof recordSeatOfRecord | undefined;
-}>;
+export type SwitchSeatResumeInput = Readonly<
+  RunCommandRef & {
+    state: WorkflowState;
+    bus: EventBus;
+    config: Config;
+    candidate?: SeatSwapCandidate | undefined;
+    selection?: 'command' | 'offer' | undefined;
+    configOverrides?: CLIOverrides | undefined;
+    configWarnings?: readonly EffectiveConfigWarning[] | undefined;
+    policy: Extract<PreparationPolicy, { purpose: 'resume' }>;
+    signal: AbortSignal;
+    prepare?: typeof prepareExecution | undefined;
+    configure?: ((plan: SeatSwitchPlan) => Config) | undefined;
+    /** The one-seat writer; a test drives a conflict or an abort here. */
+    writeSeat?: typeof recordSeatOfRecord | undefined;
+  }
+>;
 
 function unswitched(
   input: SwitchSeatResumeInput,

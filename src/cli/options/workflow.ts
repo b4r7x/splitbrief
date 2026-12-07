@@ -214,7 +214,7 @@ export function addWorkflowOptions(cmd: Command): Command {
   if (cmd.name() === 'continue') {
     cmd.option(
       '--action <action>',
-      'skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, or end-run answer recovery; apply, apply-as-is and discard settle a run that is ready to apply',
+      'skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], fix-once, keep-fixing, accept-as-is, or end-run answer recovery; apply, apply-as-is and discard settle a run that is ready to apply',
       parseContinueActionOption,
     );
   }

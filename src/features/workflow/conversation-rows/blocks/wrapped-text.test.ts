@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { promptTextBlock, wrappedTextBlock } from './wrapped-text.js';
+import { DEFAULT_REDACTION_MARKER } from '../../../../utils/redact/secrets.js';
 import { rowText } from '#testing/helpers/event-rows.js';
 import { rowLeadingCells } from '../row-format/markers.js';
 
@@ -135,6 +136,28 @@ describe('wrappedTextBlock', () => {
 
 describe('promptTextBlock', () => {
   const text = 'Run npm test · then fix the lint error';
+
+  it.each([80, 160])(
+    'masks a password before wrapping a multiline request at width %i',
+    (width) => {
+      const label = 'Copy the connection details to the support request for the test: password:';
+      const block = promptTextBlock({
+        keyPrefix: 'request',
+        text: `${label} example\n\nNext step\nBearer\nfixturecredential`,
+        width,
+      });
+      const lines = block?.createRows(0, block.rowCount).map(rowText) ?? [];
+
+      expect(lines.map((line) => line.trimEnd())).toEqual([
+        ...(width === 80
+          ? [label, DEFAULT_REDACTION_MARKER]
+          : [`${label} ${DEFAULT_REDACTION_MARKER}`]),
+        '',
+        'Next step',
+        `Bearer ${DEFAULT_REDACTION_MARKER}`,
+      ]);
+    },
+  );
 
   it.each([15, 16, 17, 18, 19, 20, 21])(
     'keeps every character of a user message that wraps at its dot at width %i',

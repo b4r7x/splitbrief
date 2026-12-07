@@ -1549,10 +1549,9 @@ describe('useRunLoop', () => {
         lifecycleStore.__testReset({ status: 'running' });
         publishRecoveryPrompted(
           { bus: createRecoveryBus({ ...ref, sink: addTuiEvent }), phase: state.phase },
-          sessionId,
+          ref,
           issue,
           resumeStep(state, false),
-          false,
         );
         return makeSummary();
       },

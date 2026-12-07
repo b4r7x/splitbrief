@@ -1,3 +1,11 @@
+import { fieldPublication } from '../../../utils/display-text/publication.js';
+import { createHookSink } from '../../../engine/hooks/sink.js';
+import { runCodeDir } from '../../../engine/orchestrator/kept-work.js';
+import {
+  invocationFlag,
+  headlessFlag,
+  type RunCommandRef,
+} from '../../../core/recovery/resume-command.js';
 import {
   CONFIRM_PHRASE,
   type TieredApprovalRequest,
@@ -59,6 +67,10 @@ type RecoveryActionInput = RunActionInput & {
   action: Exclude<RecoveryActionOption['action'], 'switch-seat'>;
 };
 
+function actionRef({ opts, sessionId }: RunActionInput): RunCommandRef {
+  return { projectDir: opts.projectDir, sessionId, continueMode: invocationFlag(opts) };
+}
+
 function recoveryActionBus({ sessionId, opts }: RunActionInput, inRunScreen = false) {
   return createRecoveryBus({
     projectDir: opts.projectDir,
@@ -107,29 +119,49 @@ async function askAboutProtectedWrite(
  */
 async function applyClaimedRecoveryAction(
   args: RecoveryActionInput,
+  ref: RunCommandRef,
 ): Promise<{ state: WorkflowState; config: Config }> {
-  const projectDir = args.opts.projectDir;
+  const { projectDir, sessionId } = ref;
   const { config } = resolveRunConfig({ projectDir, opts: args.opts });
-  const ref = { projectDir, sessionId: args.sessionId };
-  const result = await applyRecoveryAction({
-    ...ref,
-    state: readRecoveryActionState(ref, args.state),
-    action: args.action,
-    bus: recoveryActionBus(args),
-    onTieredApproval: args.opts.json || args.opts.plain ? undefined : askAboutProtectedWrite,
-    config,
-    modelCache: modelCacheStore,
-  });
-  if (!result.ok) throw cliError(result.message, 1);
-  return { state: result.state, config };
+  const state = readRecoveryActionState(ref, args.state);
+  const bus = recoveryActionBus(args);
+  const haltHooks: Promise<void>[] = [];
+  if (config.hooks?.on_halt?.length) {
+    const hook = createHookSink(
+      config.hooks,
+      () => ({ projectDir, sessionId, workspaceDir: runCodeDir(projectDir, state.workspace) }),
+      bus,
+      (run) => {
+        haltHooks.push(run());
+      },
+    );
+    bus.subscribe((event) => {
+      if (event.type === 'recovery_prompted') hook(event);
+    });
+  }
+  try {
+    const result = await applyRecoveryAction({
+      ...ref,
+      state,
+      action: args.action,
+      bus,
+      onTieredApproval: args.opts.json || args.opts.plain ? undefined : askAboutProtectedWrite,
+      config,
+      modelCache: modelCacheStore,
+    });
+    if (!result.ok) throw cliError(fieldPublication(result, 'message', result.message), 1);
+    return { state: result.state, config };
+  } finally {
+    await Promise.all(haltHooks);
+  }
 }
 
 export function applyPendingRecoveryAction(
   args: RecoveryActionInput,
 ): ReturnType<typeof applyClaimedRecoveryAction> {
-  const ref = { projectDir: args.opts.projectDir, sessionId: args.sessionId };
+  const ref = actionRef(args);
   return withAtRestSession(ref, async () => {
-    const resumed = await applyClaimedRecoveryAction(args);
+    const resumed = await applyClaimedRecoveryAction(args, ref);
     if (resumed.state.closed !== undefined) finalizeRunAtRest({ ref, state: resumed.state });
     return resumed;
   });
@@ -145,7 +177,7 @@ export async function endRunAction(args: RunActionInput): Promise<Resumed> {
     },
   });
   const closure = await endRunAtRest(
-    { projectDir, sessionId: args.sessionId, bus },
+    { projectDir, sessionId: args.sessionId, bus, continueMode: invocationFlag(args.opts) },
     args.state,
   ).catch((err: unknown) => {
     if (!endRunError.isApplying(err)) throw err;
@@ -165,9 +197,9 @@ export async function acceptAsIsAction(
     assertResumeTerminal(args.opts);
     await ensureHeadlessHooksTrusted(args.opts.projectDir, args.opts, invocationSignal);
   }
-  const ref = { projectDir: args.opts.projectDir, sessionId: args.sessionId };
+  const ref = actionRef(args);
   return withAtRestSession(ref, async () => {
-    const resumed = await applyClaimedRecoveryAction(args);
+    const resumed = await applyClaimedRecoveryAction(args, ref);
     const accepted = resumed.state.acceptedAsIs;
     if (
       accepted !== undefined &&
@@ -176,12 +208,13 @@ export async function acceptAsIsAction(
     ) {
       // The accept settled the run, so it gets the record every other ending gets.
       finalizeRunAtRest({
-        ref: { projectDir: args.opts.projectDir, sessionId: args.sessionId },
+        ref,
         state: resumed.state,
       });
       process.stderr.write(`${acceptedSentence(accepted)}\n`);
       const writeRecord = recordWriterFor(args.opts.json !== true);
-      if (emitReadyToApply(resumed.state, args.sessionId, writeRecord)) return undefined;
+      if (emitReadyToApply(resumed.state, ref, headlessFlag(args.opts.plain), writeRecord))
+        return undefined;
     }
     return resumed;
   });
@@ -195,12 +228,10 @@ export async function restoreBackupAction(
   // Apply reports what it wrote, and the run is then ready to apply.
   const answered = await applyPendingRecoveryAction(args);
   const next = await settleReadyRun({
-    projectDir: args.opts.projectDir,
-    sessionId: args.sessionId,
+    ref: actionRef(args),
     state: answered.state,
     action: 'apply',
     reviewNone: resolveReviewCadence(answered.config) === 'none',
-    json: args.opts.json === true,
     invocationSignal,
   });
   if (next === undefined) return undefined;
@@ -315,6 +346,7 @@ export function prepareSeatSwitch(
         loaderDiagnostics,
       });
       const result = await switchSeatAndPrepareResume({
+        continueMode: invocationFlag(opts),
         projectDir,
         sessionId,
         state,

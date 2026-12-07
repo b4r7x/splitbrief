@@ -826,12 +826,35 @@ describe('deriveBuildProgress', () => {
       'Between calls',
     );
     expect(deriveBuildProgress(input({ runView: phaseView('escalating') })).activity).toBe(
-      'Waiting for the consult answer',
+      'Between calls',
     );
     expect(deriveBuildProgress(input({ runView: phaseView('final-review') })).activity).toBe(
       'Review · reviewing changes',
     );
   });
+
+  it.each(['escalating', 'validating-task', 'implementing'] as const)(
+    'shows Between calls before the resumed BUILD call starts after a cut in %s, then active work once it starts',
+    (phase) => {
+      const beforeCall = deriveBuildProgress(
+        input({
+          runView: { ...phaseView(phase), briefCut: true },
+          operations: operationsState({ active: null }),
+        }),
+      );
+      expect(beforeCall.activity).toBe('Between calls');
+
+      const started = deriveBuildProgress(
+        input({
+          runView: phaseView(phase),
+          operations: operationsState({
+            active: runningOperation({ role: 'implementer', taskId: 'T001' }),
+          }),
+        }),
+      );
+      expect(started.activity).toContain('working on T001');
+    },
+  );
 
   it('says reviewing changes and shows no "no update yet" in final review between calls', () => {
     const progress = deriveBuildProgress(

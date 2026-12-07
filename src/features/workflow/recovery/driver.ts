@@ -150,13 +150,7 @@ async function promptRecovery(
   if (controller.signal.aborted || opts.abortedRef.current) return { shouldRun: false, state };
 
   if (republishPrompt) {
-    publishRecoveryPrompted(
-      { bus, phase: state.phase },
-      sessionId,
-      issue,
-      driver.nextPass.at,
-      driver.nextPass.reviewNone,
-    );
+    publishRecoveryPrompted({ bus, phase: state.phase }, ref, issue, driver.nextPass.at);
   }
 
   return askForAction(driver);

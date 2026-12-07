@@ -18,6 +18,8 @@ it('JSON keeps the actionable end of a sign-in diagnostic', () => {
   const writeRecord = vi.fn();
   expect(() =>
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
+      plain: false,
       reviewNone: false,
       sessionId: 's-1',
       state: { ...createInitialState('test'), pendingRecovery: issue },

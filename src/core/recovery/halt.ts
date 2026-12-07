@@ -19,6 +19,8 @@ const NEEDS_YOU_ACTIONS = [
   'continue',
   'retry-same-worker',
   'revise',
+  'fix-once',
+  'keep-fixing',
   'accept-as-is',
   'restore-backup',
   'decide-for-me',

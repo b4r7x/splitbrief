@@ -196,7 +196,7 @@ describe('resume seat-change notice', () => {
 
 describe('resume on a blocked run', () => {
   const remediation =
-    'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.';
+    'Use a system-installed command, or grant permission when you continue. General syntax: `splitbrief continue --allow-repo-runners`.';
 
   function blockedReport(projectDir: string): ReadinessReport {
     return {

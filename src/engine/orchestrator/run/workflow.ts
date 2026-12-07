@@ -1,3 +1,4 @@
+import { publication } from '../../../utils/display-text/publication.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import type { Summary } from '../../../core/schemas/summary.js';
 import type { SpecMetadata } from '../../../core/sessions/spec-files.js';
@@ -40,7 +41,11 @@ import { followCommittedState } from '../state-ops/commit.js';
 import { readWorkflowStateHead } from '../state-ops/head.js';
 import { reactivateExistingSession } from '../../../core/sessions/active-pointer.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
-import { continueRunCommand } from '../../../core/recovery/resume-command.js';
+import {
+  applyCommand,
+  headlessFlag,
+  type HeadlessFlag,
+} from '../../../core/recovery/resume-command.js';
 
 function resolveSessionStart(savedState: WorkflowState | undefined): number {
   if (!savedState) return Date.now();
@@ -62,6 +67,7 @@ export function followRunState(
 function readClaimedRunState(
   prepared: RunWorkflowOptions['prepared'],
   requestedState: WorkflowState | undefined,
+  mode: HeadlessFlag,
 ): ClaimedRunState {
   const { purpose, session } = prepared;
   const { ref, active } = session;
@@ -99,10 +105,13 @@ function readClaimedRunState(
           reviewNone: false,
         }).kind !== 'ready-to-apply')
     ) {
-      const action = state.acceptedAsIs === undefined ? 'apply' : 'apply-as-is';
       throw error(
         'workflow-session-ready-to-apply',
-        `Run ${ref.sessionId} is ready to apply. Run '${continueRunCommand(ref.sessionId)} --action ${action}' to apply it.`,
+        publication(
+          `Run ${ref.sessionId} is ready to apply. Run '`,
+          applyCommand(ref, state, mode),
+          `' to apply it.`,
+        ),
         { sessionId: ref.sessionId },
       );
     }
@@ -156,14 +165,16 @@ async function runScopedWorkflow(
   await reapOrphanRunners(projectDir);
   pruneOrphanSessions({ projectDir });
 
+  const continueMode = opts.headless ? headlessFlag(opts.plain) : undefined;
   const releaseLiveness = await acquireLiveness({
+    continueMode,
     projectDir,
     sessionId,
     feature,
   });
   let entry: ClaimedRunState;
   try {
-    entry = readClaimedRunState(opts.prepared, requestedSavedState);
+    entry = readClaimedRunState(opts.prepared, requestedSavedState, continueMode ?? '--json');
   } catch (cause) {
     await releaseLiveness();
     throw cause;

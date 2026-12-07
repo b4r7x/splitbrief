@@ -7,6 +7,7 @@ import {
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { resumeStep } from '../../../core/sessions/run/status.js';
 import { createInitialState } from '../../../core/state/machine.js';
+import { publicationRecord, type Publication } from '../../../utils/display-text/publication.js';
 import { nowIso } from '../../../utils/format/time.js';
 import type { WORKFLOW_CANCEL_REASON_USER } from '../../events/workflow-cancel.js';
 import { parkStoppedRun, recordLastFailure } from '../state-ops/halts.js';
@@ -25,21 +26,23 @@ export function recordFailure(
   run: ScopedRun,
   tracker: RunTracker,
   state: WorkflowState,
-  message: string,
+  message: string | Publication,
 ): WorkflowState {
   const step = resumeStep(state, resolveReviewCadence(run.config) === 'none');
   const next = recordLastFailure(run.ref, state, {
     step,
-    message,
+    message: String(message),
     at: nowIso(),
   });
-  tracker.bus?.publish({
-    type: 'run_failed',
-    ts: Date.now(),
-    phase: next.phase,
-    step,
-    message,
-  });
+  tracker.bus?.publish(
+    publicationRecord({
+      type: 'run_failed',
+      ts: Date.now(),
+      phase: next.phase,
+      step,
+      message,
+    }),
+  );
   return next;
 }
 

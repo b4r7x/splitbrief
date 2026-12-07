@@ -5,6 +5,7 @@ import { stateTone } from '../../../../core/theme/state-tone.js';
 import { setAsideLabel } from '../../../../core/review/verdict.js';
 import type { EngineEvent } from '../../../../engine/events/types.js';
 import { glyph } from '../../../../lib/glyphs.js';
+import { fieldPublication } from '../../../../utils/display-text/publication.js';
 import { assertNever } from '../../../../utils/type-guards.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import { runnerActivityBatchRowBlock } from '../activity/rows.js';
@@ -330,7 +331,7 @@ export function eventRowBlock(options: {
         label: 'Error',
         // The words are stored and name no clock; the reset is spelled now, as the header spells it.
         meta: formatResetAt(event.resetAt),
-        value: event.message,
+        value: fieldPublication(event, 'message', event.message),
         width: ctx.width,
         severity: 'error',
       });

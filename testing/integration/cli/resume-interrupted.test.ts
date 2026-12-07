@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import '#testing/helpers/cli/ink-mocks.js';
@@ -180,7 +180,7 @@ describe('CLI integration: resume interrupted session', () => {
     // resume must refuse (it does NOT re-enter resumeSavedSession and double-execute).
     expect(exitCode).toBe(1);
     expect(stderr).toContain(
-      `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId}'.`,
+      `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId} --project ${realpathSync(tmp)}'.`,
     );
     expect(stdout).not.toMatch(/Resuming/);
     // The saved state is left untouched — no second run gutted or advanced it.

@@ -1,3 +1,4 @@
+import { planningMutationError } from '../../../planners/mutation-error.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 
@@ -191,6 +192,7 @@ async function initializeTestWorkflow(
     eventBus?: EventBus;
     signal?: AbortSignal;
     headless?: boolean;
+    plain?: boolean;
     isolation?: RunIsolation;
     plannerContext?: string | undefined;
     attachedInputs?: readonly AttachedInput[];
@@ -253,6 +255,7 @@ async function initializeTestWorkflow(
       selectedSkills: input.selectedSkills,
       getSelectedSkills: input.getSelectedSkills,
       headless: input.headless,
+      plain: input.plain,
       ...(input.modelCache !== undefined && { modelCache: input.modelCache }),
       eventBus: input.eventBus,
       signal: input.signal,
@@ -290,6 +293,41 @@ afterEach(() => {
 });
 
 describe('initializeWorkflow', () => {
+  it('keeps plain mode when resume compaction raises a planner mutation halt', async () => {
+    await withTempDir('resume-compaction', async (projectDir) => {
+      const sessionId = 'compaction';
+      const ref = { projectDir, sessionId };
+      ensureSessionDir(projectDir, sessionId);
+      for (let i = 0; i < 12; i++) {
+        appendMessage(ref, {
+          role: i % 2 ? 'assistant' : 'user',
+          phase: 'planning',
+          text: `Turn ${i}`,
+        });
+      }
+      const planner = makePlanner();
+      const { init } = await initializeTestWorkflow({
+        ...ref,
+        feature: 'Resume compaction',
+        headless: true,
+        plain: true,
+        configOverrides: { workflow: { compactionThreshold: 10 } },
+        savedState: createInitialState('Resume compaction'),
+        plannerRunner: makePlanner({
+          capabilities: { ...planner.capabilities, supportsSelfSummarisation: true },
+          summarize: async () => {
+            throw planningMutationError.unexpectedMutations(['summary.txt']);
+          },
+        }),
+      });
+      expect(init.ok).toBe(false);
+      const { events } = await readRunEvents(ref);
+      expect(events.find((event) => event.type === 'recovery_prompted')?.resumeCommand).toBe(
+        `splitbrief continue ${sessionId} --project ${projectDir} --action retry --plain`,
+      );
+    });
+  });
+
   it('records that a crew change carried the run on, so its continue shows no row', async () => {
     await withTempDir('splitbrief-init-seat-change-resume', async (projectDir) => {
       const sessionId = 'seat-change-resume';

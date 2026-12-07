@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { emitRecoveryAndFailIfPending, recordWriterFor } from '../../../../cli/headless/outcome.js';
+import { emitRecoveryAndFailIfPending } from '../../../../cli/headless/outcome.js';
 import { getSplitbriefPath } from '../../../../core/paths.js';
 import { configPath } from '../../../../core/config/load/document.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -565,10 +565,11 @@ describe('loadSeatSwapContext', () => {
       const plain = surface === 'headless text';
       expect(() =>
         emitRecoveryAndFailIfPending({
+          projectDir: '/project',
           state: makeWorkflowState({ pendingRecovery: issue }),
           sessionId: 'seat-halt',
           reviewNone: false,
-          writeRecord: recordWriterFor(plain),
+          plain,
         }),
       ).toThrow(plain ? `Recommended tool · ${line}\n` : 'Seat down');
       if (!plain) {

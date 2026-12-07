@@ -639,7 +639,7 @@ describe('a run with a workspace', () => {
   it('ready-to-apply with override for accepted-as-is', () => {
     expect(
       statusOf(passed({ reviewStatus: 'failed', acceptedAsIs: { at: AT, findings: ['F1'] } })),
-    ).toEqual({ kind: 'ready-to-apply', override: true });
+    ).toEqual({ kind: 'ready-to-apply', override: true, acceptedBy: 'user' });
   });
 
   it('a failed review without an override stays open', () => {
@@ -706,7 +706,7 @@ describe('a run with a workspace', () => {
           acceptedAsIs: { at: AT, findings: ['F1'] },
         }),
       ),
-    ).toEqual({ kind: 'closed', as: 'complete' });
+    ).toEqual({ kind: 'closed', as: 'complete', acceptedBy: 'user' });
   });
 
   // A skipped task-cadence review records an override too; it must not read as accepting the final
@@ -732,6 +732,7 @@ describe('a run with a workspace', () => {
     expect(statusOf({ phase: 'complete', reviewStatus: 'failed', acceptedAsIs })).toEqual({
       kind: 'closed',
       as: 'complete',
+      acceptedBy: 'user',
     });
     expect(
       statusOf({ phase: 'complete', reviewStatus: 'failed', acceptedAsIs, pendingRecovery: issue }),

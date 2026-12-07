@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../core/recovery/resume-command.js';
 import type { Config } from '../../core/schemas/config.js';
 import type { BriefReviewPromptKind, Phase } from '../../core/schemas/enums.js';
 import type { StepCut } from '../../core/schemas/run-step.js';
@@ -21,7 +22,6 @@ import type {
 import type { ApprovalReviewInput } from '../runners/types.js';
 import type { ModelCacheAccessor } from '../providers/model/runtime-snapshot.js';
 import type { StreamingSink } from './task/streaming-feed.js';
-import type { SessionRef } from '../../core/types/session-ref.js';
 import type { RoutingDecision } from './context-routing/types.js';
 import type { PlannerConversation, WorkflowState } from '../../core/schemas/workflow/state.js';
 import type { PlannerReplyAnswer } from '../../core/schemas/question.js';
@@ -92,13 +92,10 @@ export interface WorkflowSinks {
   getContinuationResumedAt?: () => number | null | undefined;
 }
 
-export interface WorkflowContext {
-  projectDir: string;
+export interface WorkflowContext extends WorkflowPersistenceContext {
   workspaceDir: string;
-  sessionId: string;
   config: Config;
   callbacks: OrchestratorCallbacks;
-  bus: EventBus;
   planner: Planner;
   steering?: SteeringPort | undefined;
   reviewer: Reviewer;
@@ -129,11 +126,12 @@ export interface WorkflowContext {
   baseGate?: BaseGate | undefined;
 }
 
-export type WorkflowPersistenceContext = SessionRef & { bus: EventBus };
+export type WorkflowPersistenceContext = RunCommandRef & { bus: EventBus };
 
 export type PlannerCallbacksContext = Pick<
   WorkflowContext,
   | 'projectDir'
+  | 'continueMode'
   | 'sessionId'
   | 'config'
   | 'callbacks'

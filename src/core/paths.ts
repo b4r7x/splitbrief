@@ -101,6 +101,8 @@ export const READINESS_FILE = 'readiness.json';
 export const REVIEW_PACKET_JSON_FILE = 'review-packet.json';
 export const REVIEW_PACKET_MARKDOWN_FILE = 'review-packet.md';
 export const LOCKFILE = 'lockfile.json';
+/** The retained isolated-workspace record beside state.json, naming the original project folder. */
+export const RETAINED_WORKSPACE_FILE = 'retained-workspace.json';
 /** The run-snapshot ledger, under `snapshotsDir`; carries the accept/reject decision. */
 export const RUN_LEDGER_FILE = 'run-ledger.json';
 export const UI_PREFS_FILE = 'ui-prefs.json';

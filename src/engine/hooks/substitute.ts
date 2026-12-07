@@ -1,3 +1,4 @@
+import { fieldPublication } from '../../utils/display-text/publication.js';
 import type { HookPayload } from './types.js';
 import { boundConsumerPayload } from '../../core/payload-bounds.js';
 
@@ -26,7 +27,8 @@ function readPath(obj: Record<string, unknown>, keys: string[]): unknown {
   let cur: unknown = obj;
   for (const k of keys) {
     if (cur === null || typeof cur !== 'object') return undefined;
-    cur = (cur as Record<string, unknown>)[k];
+    const next = (cur as Record<string, unknown>)[k];
+    cur = typeof next === 'string' ? fieldPublication(cur, k, next) : next;
   }
   return cur;
 }

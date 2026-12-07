@@ -2,13 +2,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { EngineEvent } from '../../../src/engine/events/types.js';
+import { BuildProgressBlock } from '../../../src/features/workflow/components/build-progress.js';
+import { hydrateRun } from '../../../src/features/workflow/run-history.js';
+import { loadEvents } from '../../../src/stores/workflow/actions/load.js';
 import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
 import { configStore } from '../../../src/stores/project/config.js';
 import { addEvent } from '../../../src/stores/workflow/actions/event.js';
 import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
-import { readyToApplyMessage } from '../../../src/cli/sessions/resolve.js';
+import { readyToApplyGuidance } from '../../../src/cli/sessions/resolve.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import type { ConsultAnswer } from '../../../src/core/schemas/consult.js';
@@ -290,7 +294,7 @@ describe('e2e: brief escalation', () => {
     expect(halted.stderr).toContain(`Question: ${QUESTION}`);
     expect(halted.stderr).toContain('Recommended: retry-same-worker');
     expect(halted.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId}, then choose Try again in the recovery panel`,
+      `Continue with: splitbrief continue ${sessionId} --project ${target.projectDir}\nIn the terminal, choose Try again in the recovery panel.`,
     );
     expect(halted.stderr).not.toContain('[--plain|--json]');
     expect(readCalls(callsPath)).toEqual(HALT_CALLS);
@@ -348,7 +352,7 @@ describe('e2e: brief escalation', () => {
       taskId: 'T002',
       availableActions: HALT_ACTIONS,
       recommendedAction: 'retry-same-worker',
-      resumeCommand: `splitbrief continue ${sessionId}, then choose Try again in the recovery panel`,
+      resumeCommand: `splitbrief continue ${sessionId} --project ${target.projectDir}`,
     });
   });
 
@@ -363,7 +367,7 @@ describe('e2e: brief escalation', () => {
 
     expect(continued.exitCode, `${continued.stdout}\n${continued.stderr}`).toBe(0);
     const state = readState(target, sessionId);
-    expect(continued.stderr).toContain(readyToApplyMessage(sessionId, state));
+    expect(continued.stderr).toContain(readyToApplyGuidance(ref, state, '--plain').message);
     expect(readCalls(callsPath)).toEqual([...HALT_CALLS, 'final-review']);
 
     expect(state.pendingRecovery).toBeUndefined();
@@ -392,29 +396,55 @@ describe('e2e: brief escalation', () => {
     ]);
   });
 
-  it('names BUILD in the byline while it runs the attempt the consult guided', async () => {
+  it('shows the guided retry and its check between consults, live and on replay', async () => {
     const { target, ref } = await startEscalatingRun();
     const { events } = await readRunEvents(ref);
-    const answered = events.findIndex(
-      (event) => event.type === 'consult_answered' && event.action === 'guidance',
-    );
-    const guided = events.findIndex(
-      (event, index) =>
-        index > answered && event.type === 'runner_call_started' && event.role === 'implementer',
-    );
-    expect(answered).toBeGreaterThanOrEqual(0);
-    expect(events[guided]).toMatchObject({ phase: 'escalating' });
     resetWorkflow();
     configStore.load(target.projectDir);
-    for (const event of events.slice(0, guided + 1)) addEvent(event);
     const footer = renderFeature(createElement(InputFooter, { width: 100, buildBlockShown: true }));
+    const build = renderFeature(createElement(BuildProgressBlock, { cols: 100 }));
     try {
+      let cursor = 0;
+      const holdAt = (match: (event: EngineEvent) => boolean) => {
+        const index = events.findIndex((event, i) => i >= cursor && match(event));
+        if (index < 0) throw new Error(`Missing event after row ${cursor}: ${match}`);
+        for (const event of events.slice(cursor, index + 1)) addEvent(event);
+        cursor = index + 1;
+      };
+      const labels = async (block: string, byline = block) => {
+        await flushEffects();
+        expect.soft(stripAnsiStyles(build.lastFrame())).toContain(block);
+        expect.soft(stripAnsiStyles(footer.lastFrame())).toContain(byline);
+      };
+      const checkpoint = async (block: string, byline = block) => {
+        await labels(block, byline);
+        // Reopening reconstructs the stores from the saved events in one batch.
+        loadEvents(events.slice(0, cursor));
+        await labels(block, byline);
+      };
+      holdAt((event) => event.type === 'consult_started');
+      await checkpoint('Waiting for the consult answer');
+      holdAt((event) => event.type === 'consult_answered' && event.action === 'guidance');
+      await checkpoint('Between calls');
+      holdAt((event) => event.type === 'runner_call_started' && event.role === 'implementer');
+      await checkpoint('working on T002', 'Implementing…');
+      holdAt((event) => event.type === 'runner_call_completed' && event.role === 'implementer');
+      await checkpoint('Between calls');
+      holdAt((event) => event.type === 'task_validating' && event.check !== undefined);
+      await checkpoint('Check T002-K1 · node --test');
+      holdAt((event) => event.type === 'checks_run');
+      await checkpoint('Between calls');
+      holdAt((event) => event.type === 'consult_started');
+      await checkpoint('Waiting for the consult answer');
+
+      await hydrateRun(readRunRecord(ref, false));
       await flushEffects();
-      const frame = stripAnsiStyles(footer.lastFrame());
-      expect(frame).not.toContain('Waiting for the consult answer');
-      expect(frame).toContain('Implementing…');
+      expect(stripAnsiStyles(build.lastFrame())).toContain('Between calls');
+      expect(stripAnsiStyles(footer.lastFrame())).not.toContain('Waiting for the consult answer');
     } finally {
+      build.unmount();
       footer.unmount();
+      resetWorkflow();
       configStore.reset();
     }
   });

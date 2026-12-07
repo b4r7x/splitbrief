@@ -136,6 +136,7 @@ export function transitionReview(
         completedAt: undefined,
         pendingTriage: {
           inputs: [...(state.pendingTriage?.inputs ?? []), ...inputs],
+          ...(action.approvedFix !== undefined && { approvedFix: action.approvedFix }),
           ...(state.pendingTriage?.question !== undefined && {
             question: state.pendingTriage.question,
           }),
@@ -143,8 +144,12 @@ export function transitionReview(
             reviewAfterTaskId: state.pendingTriage.reviewAfterTaskId,
           }),
         },
-        ...(inputs.length > 0 && {
-          fixCycles: { ...fixCycles, notes: [...fixCycles.notes, action.text] },
+        ...((action.keepFixing || inputs.length > 0) && {
+          fixCycles: {
+            ...fixCycles,
+            ...(action.keepFixing && { keepFixing: true }),
+            ...(inputs.length > 0 && { notes: [...fixCycles.notes, action.text] }),
+          },
         }),
       };
     }

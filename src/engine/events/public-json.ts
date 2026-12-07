@@ -1,14 +1,15 @@
+import { isRecord } from '../../utils/type-guards.js';
+import { carryPublications } from '../../utils/display-text/publication.js';
 import { z } from 'zod';
 import type { FallbackBlock } from '../../core/crew/fallback.js';
 import { formatFallbackRecoveryDetail } from '../../core/recovery/fallback-detail.js';
-import { continueRunCommand } from '../../core/recovery/resume-command.js';
 import {
   SeatSwapOfferCandidateSchema,
   type SeatSwapOfferCandidate,
   type SwitchSeatOffer,
   SwitchSeatOfferSchema,
 } from '../../core/schemas/recovery/schemas.js';
-import { publicSessionReference } from '../../core/sessions/id.js';
+import { publicSessionReference } from '../../core/sessions/public-reference.js';
 import { TaskIdSchema } from '../../core/schemas/task.js';
 import { ClarificationQuestionSchema } from '../../core/schemas/question.js';
 import {
@@ -54,10 +55,15 @@ export const HeadlessJsonRecordSchema = z.discriminatedUnion('type', [
     status: z
       .discriminatedUnion('kind', [
         z.strictObject({ kind: z.enum(['running', 'open']) }),
-        z.strictObject({ kind: z.literal('ready-to-apply'), override: z.boolean() }),
+        z.strictObject({
+          kind: z.literal('ready-to-apply'),
+          override: z.boolean(),
+          acceptedBy: z.literal('user').optional(),
+        }),
         z.strictObject({
           kind: z.literal('closed'),
           as: z.enum(['complete', 'ended', 'applied', 'undone', 'discarded']),
+          acceptedBy: z.literal('user').optional(),
         }),
       ])
       .optional(),
@@ -143,12 +149,17 @@ export function boundHeadlessJsonRecord(
   record: HeadlessJsonRecord,
   opts: BoundHeadlessJsonRecordOptions = {},
 ): HeadlessJsonRecord {
-  const publicRecord = withPublicRecovery(withPublicSessionReference(record));
+  const publicRecord = carryPublications(
+    record,
+    withPublicRecovery(withPublicSessionReference(record)),
+  );
+  if (record.type === 'event' && publicRecord.type === 'event')
+    carryPublications(record.data, publicRecord.data);
   const bounded = boundRecord(publicRecord, opts);
   // A halt that names thousands of files still tells a script how to carry the run on.
   if (bounded.type === 'warning' && publicRecord.type === 'recovery_required') {
     const { files, ...withoutFiles } = publicRecord;
-    if (files?.length) return boundRecord(withoutFiles, opts);
+    if (files?.length) return boundRecord(carryPublications(publicRecord, withoutFiles), opts);
   }
   return bounded;
 }
@@ -200,8 +211,8 @@ function withPublicRecovery(record: HeadlessJsonRecord): HeadlessJsonRecord {
 
 function publicResumeCommand(command: string): string {
   return command.replace(
-    /^splitbrief continue ([A-Za-z0-9._-]+)(?=[ ,]|$)/,
-    (_prefix, sessionId: string) => continueRunCommand(publicSessionReference(sessionId)),
+    /^(splitbrief continue )([A-Za-z0-9._-]+)(?=[ ,]|$)/,
+    (_match, prefix: string, sessionId: string) => prefix + publicSessionReference(sessionId),
   );
 }
 
@@ -212,7 +223,11 @@ function withPublicSessionReference(record: HeadlessJsonRecord): HeadlessJsonRec
     typeof record.data.resumeCommand === 'string'
   ) {
     const { data } = record;
-    return { ...record, data: { ...data, resumeCommand: publicResumeCommand(data.resumeCommand) } };
+    const resumeCommand = publicResumeCommand(data.resumeCommand).replace(
+      /^(splitbrief continue [\w.:-]+)(?:, then choose | --reviewer <tool> ).*$/,
+      '$1',
+    );
+    return { ...record, data: { ...data, resumeCommand } };
   }
   if (!('sessionId' in record) || record.sessionId === undefined) return record;
   const sessionId = publicSessionReference(record.sessionId);
@@ -252,7 +267,11 @@ function boundRecord(
   }
 
   const parsed = HeadlessJsonRecordSchema.safeParse(boundedPayload.payload);
-  if (parsed.success) return parsed.data;
+  if (parsed.success && isRecord(boundedPayload.payload)) {
+    if (parsed.data.type === 'event' && isRecord(boundedPayload.payload.data))
+      carryPublications(boundedPayload.payload.data, parsed.data.data);
+    return carryPublications(boundedPayload.payload, parsed.data);
+  }
 
   return omissionWarning(record, context, `Omitted invalid ${record.type} record`);
 }

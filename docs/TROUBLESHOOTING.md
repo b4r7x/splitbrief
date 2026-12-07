@@ -197,7 +197,7 @@ Look for `run.patch` in `.splitbrief/sessions/<id>/`. Inspect the patch before a
 
 ### Symptom: `APPROVAL_REQUIRED` in a headless run
 
-Copy `splitbrief continue <id>` from the `Continue with:` line and run it in a terminal. The next line explains how to retry or end the run in the terminal. The recovery panel lists every choice, including **Skip brief**. Choose **Try again** to approve or deny the protected write, or choose **End run**. For an unattended run, use `--allow-protected-writes` when approving a plan that names the exact writes. A protected write outside that list still needs confirmation. See [protected writes](./FEATURES.md#protected-path-confirmation).
+Copy the whole command after `Continue with:` and run it in a terminal. The command includes the project path. Keep any quotes around it. The next line explains how to retry or end the run in the terminal. The recovery panel lists every choice, including **Skip brief**. Choose **Try again** to approve or deny the protected write, or choose **End run**. For an unattended run, use `--allow-protected-writes` when approving a plan that names the exact writes. A protected write outside that list still needs confirmation. See [protected writes](./FEATURES.md#protected-path-confirmation).
 
 ## Config
 

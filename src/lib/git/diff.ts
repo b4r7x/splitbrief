@@ -1,9 +1,18 @@
+import { readlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { hasErrnoCode } from '../../utils/errno.js';
+import { diffFileEntries } from './entry-diff.js';
 import { spawn } from 'node:child_process';
 import { getGitForDir, gitBinary, gitError, parseNulSeparated, runGit } from './client.js';
 
 const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 
-function diffUntrackedFile(dir: string, file: string): Promise<string> {
+async function diffUntrackedFile(dir: string, file: string): Promise<string> {
+  const target = await readlink(join(dir, file)).catch((cause: unknown) => {
+    if (hasErrnoCode(cause, 'EINVAL', 'ENOENT', 'ENOTDIR')) return null;
+    throw cause;
+  });
+  if (target !== null) return diffFileEntries({ path: file, before: null, after: { target } });
   return new Promise<string>((resolve) => {
     const child = spawn(
       gitBinary(),

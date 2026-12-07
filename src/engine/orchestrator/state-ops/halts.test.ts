@@ -35,7 +35,7 @@ describe('raisePendingRecovery', () => {
         issueId: issue.id,
         reason: issue.reason,
         headline: formatRecoveryHeadline(issue),
-        resumeCommand: formatResumeCommand(sessionId, issue, false),
+        resumeCommand: String(formatResumeCommand({ projectDir, sessionId }, issue)),
         issue,
         at: { kind: 'brief', taskId: 'T001', attempt: 0 },
       });

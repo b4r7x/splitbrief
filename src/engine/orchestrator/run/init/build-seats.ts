@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../../../core/recovery/resume-command.js';
 import { planningMutationError } from '../../../planners/mutation-error.js';
 import { haltForPlanningMutation } from '../../planning/halt.js';
 import type { Config } from '../../../../core/schemas/config.js';
@@ -19,22 +20,21 @@ import {
   type PlannerSeat,
 } from './seats.js';
 
-type SeatStepInput = Readonly<{
-  opts: RunWorkflowOptions;
-  steerId: string | undefined;
-  config: Config;
-  projectDir: string;
-  workspaceDir: string;
-  sessionId: string;
-  bus: EventBus;
-  customRuntime: CustomRunnerRuntimePort;
-  modelCache: ModelCacheAccessor;
-  resumeHolder: ResumeContextHolder;
-  setTrackedState: (s: WorkflowState) => void;
-  savedState: WorkflowState | undefined;
-  planSeatChanged: boolean;
-  hasPendingRecovery: boolean;
-}>;
+type SeatStepInput = RunCommandRef &
+  Readonly<{
+    opts: RunWorkflowOptions;
+    steerId: string | undefined;
+    config: Config;
+    workspaceDir: string;
+    bus: EventBus;
+    customRuntime: CustomRunnerRuntimePort;
+    modelCache: ModelCacheAccessor;
+    resumeHolder: ResumeContextHolder;
+    setTrackedState: (s: WorkflowState) => void;
+    savedState: WorkflowState | undefined;
+    planSeatChanged: boolean;
+    hasPendingRecovery: boolean;
+  }>;
 
 type RunSeats =
   | Readonly<{ ok: false; savedState: WorkflowState | undefined }>

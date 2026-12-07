@@ -88,6 +88,8 @@ describe('parseContinueActionOption', () => {
   });
 
   it.each([
+    { word: 'fix-once', option: { action: 'fix-once' } },
+    { word: 'keep-fixing', option: { action: 'keep-fixing' } },
     { word: 'accept-as-is', option: { action: 'accept-as-is' } },
     { word: 'apply-as-is', option: { action: 'apply-as-is' } },
   ])('takes $word, the word of its run screen row', ({ word, option }) => {
@@ -100,7 +102,7 @@ describe('parseContinueActionOption', () => {
       expect.objectContaining({
         exitCode: 2,
         message:
-          "'abort' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, end-run, apply, apply-as-is, or discard.",
+          "'abort' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], fix-once, keep-fixing, accept-as-is, end-run, apply, apply-as-is, or discard.",
       }),
     );
   });
@@ -142,7 +144,7 @@ describe('parseContinueActionOption', () => {
 
   it('describes continue actions with the seat grammar the parser accepts', async () => {
     const description =
-      'skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, or end-run answer recovery; apply, apply-as-is and discard settle a run that is ready to apply';
+      'skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], fix-once, keep-fixing, accept-as-is, or end-run answer recovery; apply, apply-as-is and discard settle a run that is ready to apply';
     const help = addWorkflowOptions(new Command('continue')).helpInformation().replace(/\s+/g, ' ');
 
     expect(help).toContain(description);

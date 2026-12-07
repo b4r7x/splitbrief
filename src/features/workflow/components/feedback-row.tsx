@@ -9,6 +9,7 @@ import { COMMAND_PALETTE_CHORD } from '../../../core/keybindings/registry.js';
 import type { FeedbackState } from '../../../stores/ui/feedback.js';
 import { approvalPromptStore } from '../../../stores/prompts/approval.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
+import { fieldPublication } from '../../../utils/display-text/publication.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import {
   getReviewDocumentPromptRows,
@@ -71,7 +72,9 @@ export function layoutWorkflowFeedback(
   const standing = feedback.message === null && problem !== null;
   const notice = standing ? preparationNotice(problem) : feedback;
   if (notice.message === null) return null;
-  const message = sanitizeTerminalDisplayText(notice.message, { preserveLineBreaks: true }).trim();
+  const message = sanitizeTerminalDisplayText(fieldPublication(notice, 'message', notice.message), {
+    preserveLineBreaks: true,
+  }).trim();
   if (!message) return null;
   const key = problem === null ? 'ctrl' : 'alt';
   const layout = layoutNotice(message, notice.severity, {

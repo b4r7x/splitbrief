@@ -51,7 +51,7 @@ async function checkoutWithSetupRule(): Promise<StopContinueFixture> {
 }
 
 describe('e2e: the .gitignore rule Setup adds to a file with no final newline', () => {
-  it('is no operator change for doctor or the run start, and the review packet names it', async () => {
+  it('is no operator change for doctor or the run start, and the review packet excludes it from run changes', async () => {
     const target = await checkoutWithSetupRule();
 
     const doctor = await cli(target, ['doctor'], { json: true, timeoutMs: 60_000 });
@@ -69,7 +69,10 @@ describe('e2e: the .gitignore rule Setup adds to a file with no final newline', 
       reviewPacketMarkdownPath({ projectDir: target.projectDir, sessionId }),
       'utf8',
     );
-    expect(packet).toContain('- Already changed when this run started: none.');
-    expect(packet).toContain("- SPLITBRIEF's own setup changes, not run changes: .gitignore.");
+    expect(packet).toContain('- Already changed when this run started: .gitignore.');
+    expect(packet).toContain(
+      `- Workspace context: ${[GREET_FILE, MARKER_FILE].sort().join(', ')}.`,
+    );
+    expect(packet).toContain("- SPLITBRIEF's own setup changes, not run changes: none.");
   });
 });

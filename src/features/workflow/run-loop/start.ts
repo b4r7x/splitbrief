@@ -30,7 +30,9 @@ import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { composerLiveStore } from '../../../stores/ui/composer-live.js';
 import { stopStore, takesSeatAtBoundary } from '../../../stores/workflow/stop.js';
 import { closeApprovalPrompt } from '../../../stores/prompts/approval.js';
-import { toErrorMessage } from '../../../utils/format/errors.js';
+import { publishTerminalDiagnostic } from '../../../utils/display-text/diagnostic.js';
+import { publicationRecord } from '../../../utils/display-text/publication.js';
+import { errorText, toErrorMessage } from '../../../utils/format/errors.js';
 import { recordRunTerms } from '../resume/policy.js';
 import { hydrateResume, resumeFailureMessage } from '../resume/hydration.js';
 import { clearSessionScopedStores } from '../session-stores.js';
@@ -174,13 +176,21 @@ export async function runTuiWorkflow(input: TuiWorkflowInput): Promise<void> {
     }
   } catch (err) {
     if (abortedRef.current) return;
-    const message = toErrorMessage(err);
+    const published = publishTerminalDiagnostic(errorText(err));
+    const message = String(published);
     if (endRunError.isApplying(err)) {
       await loop.input.settleRun(session.ref, true);
-      feedbackStore.setError(message);
+      feedbackStore.setError(published);
       return;
     }
-    addTuiEvent({ type: 'error', ts: Date.now(), phase: runViewStore.get().phase, message });
+    addTuiEvent(
+      publicationRecord({
+        type: 'error',
+        ts: Date.now(),
+        phase: runViewStore.get().phase,
+        message: published,
+      }),
+    );
     if (stopStore.get().intent !== 'none') {
       stopStore.fail(message);
       // Retry only cleanup and persistence, never the interrupted model call.

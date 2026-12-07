@@ -30,6 +30,8 @@ describe('headless planner input required', () => {
     const writeRecord = vi.fn();
     expect(() =>
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'needs-scope',
@@ -64,17 +66,19 @@ describe('headless planner input required', () => {
       const writeRecord = vi.fn();
       expect(() =>
         emitRecoveryAndFailIfPending({
+          projectDir: '/project',
+          plain: false,
           reviewNone: false,
           state,
           sessionId: 'legacy-plan',
           writeRecord,
         }),
-      ).toThrow('Continue with: splitbrief continue legacy-plan');
+      ).toThrow('Continue with: splitbrief continue legacy-plan --project /project');
       expect(HeadlessJsonRecordSchema.parse(writeRecord.mock.calls[0]?.[0])).toMatchObject({
         type: 'input_required',
         call: 'plan',
         questions: [question],
-        resumeCommand: 'splitbrief continue legacy-plan',
+        resumeCommand: 'splitbrief continue legacy-plan --project /project',
       });
     }
   });
@@ -95,6 +99,8 @@ describe('headless planner input required', () => {
     const writeRecord = vi.fn();
     expect(() =>
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'halted-plan',
@@ -133,6 +139,8 @@ describe('headless review input too large', () => {
     let thrown: unknown;
     try {
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'review-cap',

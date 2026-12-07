@@ -17,6 +17,11 @@ import {
 } from '../approval/file-snapshots/entry/read.js';
 import { retentionError } from './retention.js';
 
+const SeedEntrySchema = z.object({
+  base64: z.string(),
+  mode: z.number().int().min(0).max(0o777),
+});
+
 const SeedSchema = z.union([
   z.object({ strategy: z.literal('none') }),
   z.object({
@@ -27,16 +32,19 @@ const SeedSchema = z.union([
     strategy: z.enum(['worktree', 'staged-copy']),
     head: z.null(),
     writerRevision: z.number().int().nonnegative(),
-    gitignore: z
-      .object({
-        base64: z.string(),
-        mode: z.number().int().min(0).max(0o777),
-      })
-      .nullable()
-      .optional(),
+    gitignore: SeedEntrySchema.nullable().optional(),
+    gitignoreAfter: SeedEntrySchema.optional(),
   }),
 ]);
 type WorkspaceSeed = z.infer<typeof SeedSchema>;
+
+function encodeSeedEntry(entry: Extract<FileSnapshotEntry, { kind: 'file' }>) {
+  return { base64: entry.bytes.toString('base64'), mode: entry.mode };
+}
+
+function decodeSeedEntry(entry: z.infer<typeof SeedEntrySchema>) {
+  return { bytes: Buffer.from(entry.base64, 'base64'), mode: entry.mode };
+}
 
 function seedPath(ref: SessionRef): string {
   return relative(
@@ -71,7 +79,7 @@ async function saveWorkspaceSeed<T extends WorkspaceSeed>(ref: SessionRef, seed:
   return seed;
 }
 
-/** Keep the starting ignore entry only when the worktree adds a rule. */
+/** Keep the starting and post-setup ignore entries only when the worktree adds a rule. */
 export async function ensureSeedGitignore(ref: SessionRef, worktreeDir: string): Promise<void> {
   const seed = await readWorkspaceSeed(ref);
   if (seed === null || !('writerRevision' in seed)) {
@@ -83,18 +91,26 @@ export async function ensureSeedGitignore(ref: SessionRef, worktreeDir: string):
     entry = await readConfinedEntry(worktreeDir, '.gitignore');
   });
   if (!changed || entry === undefined) return;
+  const after = await readConfinedEntry(worktreeDir, '.gitignore');
+  if (after.kind !== 'file') throw retentionError.unavailable();
   await saveWorkspaceSeed(ref, {
     ...seed,
-    gitignore:
-      entry.kind === 'file' ? { base64: entry.bytes.toString('base64'), mode: entry.mode } : null,
+    gitignore: entry.kind === 'file' ? encodeSeedEntry(entry) : null,
+    gitignoreAfter: encodeSeedEntry(after),
   });
 }
 
-export async function readSeedGitignore(ref: SessionRef) {
+export async function readSeedGitignoreRecord(ref: SessionRef) {
   const seed = await readWorkspaceSeed(ref);
-  const gitignore = seed !== null && 'gitignore' in seed ? seed.gitignore : undefined;
-  if (gitignore == null) return gitignore;
-  return { bytes: Buffer.from(gitignore.base64, 'base64'), mode: gitignore.mode };
+  if (seed === null || !('gitignore' in seed) || seed.gitignore === undefined) return undefined;
+  return {
+    before: seed.gitignore === null ? null : decodeSeedEntry(seed.gitignore),
+    after: seed.gitignoreAfter === undefined ? undefined : decodeSeedEntry(seed.gitignoreAfter),
+  };
+}
+
+export async function readSeedGitignore(ref: SessionRef) {
+  return (await readSeedGitignoreRecord(ref))?.before;
 }
 
 async function pinWorkspaceSeed(

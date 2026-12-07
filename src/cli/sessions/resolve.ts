@@ -1,8 +1,15 @@
+import { publication } from '../../utils/display-text/publication.js';
 import { existsSync } from 'node:fs';
 import { sessionDir } from '../../core/paths.js';
 import { deriveRunStatus } from '../../core/sessions/run/status.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
-import { continueRunCommand } from '../../core/recovery/resume-command.js';
+import type { SessionRef } from '../../core/types/session-ref.js';
+import { publicSessionReference } from '../../core/sessions/public-reference.js';
+import {
+  applyCommand,
+  continueRunCommand,
+  type HeadlessFlag,
+} from '../../core/recovery/resume-command.js';
 import { cliError } from '../errors.js';
 import { readActive } from '../../core/sessions/active-pointer.js';
 import { listSessions } from '../../core/sessions/io.js';
@@ -58,25 +65,31 @@ export function assertSessionExists(projectDir: string, sessionId: string): void
   }
 }
 
-/** The command that applies a ready run: a run that was accepted as is takes `apply-as-is`. */
-export function applyCommand(sessionId: string, state: WorkflowState): string {
-  return `${continueRunCommand(sessionId)} --action ${state.acceptedAsIs === undefined ? 'apply' : 'apply-as-is'}`;
+export function readyToApplyGuidance(ref: SessionRef, state: WorkflowState, mode: HeadlessFlag) {
+  const apply = applyCommand(ref, state, mode);
+  const discard = continueRunCommand(ref, 'discard', mode);
+  return {
+    applyCommand: apply,
+    discardCommand: discard,
+    message: publication(
+      `Run ${publicSessionReference(ref.sessionId)} is ready to apply.\nApply with: `,
+      apply,
+      '\nDiscard with: ',
+      discard,
+    ),
+  };
 }
 
-export function discardCommand(sessionId: string): string {
-  return `${continueRunCommand(sessionId)} --action discard`;
-}
-
-export function readyToApplyMessage(sessionId: string, state: WorkflowState): string {
-  return `Run ${sessionId} is ready to apply.\nApply with: ${applyCommand(sessionId, state)}\nDiscard with: ${discardCommand(sessionId)}`;
-}
-
-export function assertResumableState(state: WorkflowState, sessionId: string): void {
+export function assertResumableState(
+  state: WorkflowState,
+  ref: SessionRef,
+  mode: HeadlessFlag,
+): void {
   const status = deriveRunStatus({ state, liveness: 'not-alive', reviewNone: false });
   if (status.kind === 'closed') {
-    throw cliError(`Run ${sessionId} is closed (${status.as}); nothing to resume.`, 1);
+    throw cliError(`Run ${ref.sessionId} is closed (${status.as}); nothing to resume.`, 1);
   }
   if (status.kind === 'ready-to-apply') {
-    throw cliError(readyToApplyMessage(sessionId, state), 1);
+    throw cliError(readyToApplyGuidance(ref, state, mode).message, 1);
   }
 }

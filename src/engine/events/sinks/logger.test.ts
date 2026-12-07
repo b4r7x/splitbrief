@@ -1,3 +1,5 @@
+import { publicationRecord } from '../../../utils/display-text/publication.js';
+import { continueRunCommand } from '../../../core/recovery/resume-command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -51,6 +53,34 @@ describe('createLoggerSink', () => {
     const content = readFileSync(logPath, 'utf-8');
     expect(content).not.toContain('abcdefghij0123456789xyz');
     expect(content).toContain('***REDACTED***');
+  });
+
+  it('logs the formatted recovery command beside masked third-party text', () => {
+    configureLogger({ projectDir: tmp, relativePath: 'debug.log', enabled: true });
+    const resumeCommand = continueRunCommand({
+      sessionId: 's1',
+      projectDir: '/work/sk-learn-classification-examples',
+    });
+    const raw = {
+      type: 'recovery_prompted' as const,
+      phase: 'implementing' as const,
+      ts: 100,
+      issueId: 'issue-1',
+      reason: 'validation-failed' as const,
+      files: [],
+      affectedTaskIds: [],
+      availableActions: ['retry-same-worker' as const],
+      recommendedAction: 'retry-same-worker' as const,
+      resumeCommand,
+      headline: String(resumeCommand),
+    };
+    createLoggerSink()(publicationRecord(raw));
+    const line = readFileSync(logPath, 'utf8');
+    const event = JSON.parse(line.slice(line.indexOf('{')));
+    expect(event.resumeCommand).toBe(
+      'splitbrief continue s1 --project /work/sk-learn-classification-examples',
+    );
+    expect(event.headline).toContain('sk-***REDACTED***');
   });
 
   it('omits oversized event payloads before the diagnostic sink writes', () => {

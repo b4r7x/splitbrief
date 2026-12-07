@@ -7,6 +7,51 @@ import { eventRows, rowText } from '#testing/helpers/event-rows.js';
 const streaming: StreamingOutputState = { taskId: null, lines: [], active: false };
 
 describe('planner text rows', () => {
+  it.each([80, 160])(
+    'publishes the key and password lines of a planner reply at %i columns',
+    (width) => {
+      const linesFor = (text: string) =>
+        eventRows({
+          event: {
+            type: 'planner_text',
+            phase: 'researching',
+            role: 'planner',
+            content: 'markdown',
+            ts: 0,
+            text,
+          },
+          globalIndex: 0,
+          expanded: false,
+          ctx: { width, viewportRows: 20, streaming },
+        }).map(rowText);
+      const begin = '-----BEGIN PRIVATE KEY-----';
+      const end = '-----END PRIVATE KEY-----';
+      const body = 'SYNTHETIC-KEY-BODY';
+      const instruction = 'Keep this instruction.';
+      const key = linesFor(['```pem', begin, body, end, '```', instruction].join('\n')).join('\n');
+      expect.soft(key).toContain(begin);
+      expect.soft(key.match(/\*\*\*REDACTED\*\*\*/gu)).toHaveLength(1);
+      expect.soft(key).toContain(end);
+      expect.soft(key).not.toContain(body);
+      expect.soft(key.trimEnd()).toMatch(/Keep this instruction\.$/u);
+
+      const incomplete = linesFor(['```pem', begin, body].join('\n')).join('\n');
+      expect.soft(incomplete).toContain('***REDACTED***');
+      expect.soft(incomplete).not.toContain(body);
+
+      const next = 'Ask your administrator to set it.';
+      expect
+        .soft(linesFor(`Password: required\n${next}`))
+        .toEqual(['Password: REDACTED', '', next]);
+      expect
+        .soft(linesFor('```text\nDB_PASSWORD=required\n```').join('\n'))
+        .toContain('DB_PASSWORD=***REDACTED***');
+      expect
+        .soft(linesFor(`A password is required.\n${next}`).join(' '))
+        .toContain(`A password is required. ${next}`);
+    },
+  );
+
   it.each([undefined, 'plain'] as const)(
     'keeps extracted-code output as dim plain text (%s)',
     (content) => {

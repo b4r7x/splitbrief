@@ -553,8 +553,9 @@ From `EngineEventSchema`. Every event carries `ts: number` (epoch ms); workflow-
   headline: string; headlineSpans?: { text: string; seat?: 'plan' | 'build' | 'review' }[];
   resumeCommand: string }
 // The one event that fires the `on_halt` hook. `headline` is the operator-facing sentence
-// (the projection of `formatRecoveryHeadlineSpans`) and `resumeCommand` the line that carries the run on
-// (`formatResumeCommand`).
+// (the projection of `formatRecoveryHeadlineSpans`). The session log and hook receive the same
+// resumeCommand. It selects the run and project. Headless actions keep the invocation mode
+// or use --json for a run-screen event. A terminal decision omits both action and mode.
 
 // Tiered approval
 { type: 'approval_prompted'; tier: ApprovalTier;

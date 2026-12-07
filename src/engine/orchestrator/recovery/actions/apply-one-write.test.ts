@@ -224,7 +224,7 @@ const NOTE_CASES: readonly NoteCase[] = [
       }),
     effect: (state) => ({ note: state.acceptedAsIs?.note, review: state.reviewStatus }),
     none: { note: undefined, review: undefined },
-    once: { note: note.text, review: 'failed' },
+    once: { note: note.text, review: 'accepted' },
   },
   {
     name: 'Accept as is on a scheduled task review too large',

@@ -1,9 +1,14 @@
 import { SOFT_SEP } from '../../../../core/separators.js';
+import {
+  fieldPublication,
+  publicationRecord,
+  slicePublication,
+} from '../../../../utils/display-text/publication.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { cardRowsLayout, cardRowsWindow } from '../row-format/label-card.js';
 import { wrapWidthFor } from '../row-format/markers.js';
 import { segmentedRow, blankRow } from '../row-format/rows.js';
-import { sanitizeRowDisplayText, wrappedProseSegments } from '../row-format/text.js';
+import { sanitizeSegment, wrappedProseSegments } from '../row-format/text.js';
 import type {
   ConversationRow,
   ConversationRowBlock,
@@ -27,10 +32,7 @@ export function rowsBlock(
   if (rows.length === 0) return null;
   const safeRows = rows.map((sourceRow) => ({
     ...sourceRow,
-    segments: sourceRow.segments.map((segment) => ({
-      ...segment,
-      text: sanitizeRowDisplayText(segment.text),
-    })),
+    segments: sourceRow.segments.map(sanitizeSegment),
   }));
   const activeRowKey = [...safeRows].reverse().find(isActiveRow)?.key;
   return {
@@ -73,10 +75,7 @@ export function wholeSegmentsBlock(
   let segments: ConversationRowSegment[] = [];
   let cells = 0;
   for (const chunk of chunks) {
-    const clean = chunk.map((segment) => ({
-      ...segment,
-      text: sanitizeRowDisplayText(segment.text),
-    }));
+    const clean = chunk.map(sanitizeSegment);
     const size = clean.reduce((total, segment) => total + getTerminalCellWidth(segment.text), 0);
     if (cells > 0 && cells + size > budget) {
       lines.push(segments);
@@ -85,7 +84,14 @@ export function wholeSegmentsBlock(
     }
     if (cells === 0) {
       const first = clean[0];
-      if (first !== undefined) first.text = first.text === SOFT_SEP ? '' : first.text.trimStart();
+      if (first !== undefined) {
+        const source = fieldPublication(first, 'text', first.text);
+        const trimmed =
+          first.text === SOFT_SEP
+            ? ''
+            : slicePublication(source, first.text.length - first.text.trimStart().length);
+        clean[0] = publicationRecord({ ...first, text: trimmed });
+      }
     }
     for (const [index, parts] of wrappedProseSegments(clean, budget).entries()) {
       if (index > 0) {

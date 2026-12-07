@@ -5,8 +5,7 @@ import type { PhaseFirstSeen } from '../../../core/run-view/reduce.js';
 import type { CliToolId } from '../../../core/runners/cli-tool/types.js';
 import {
   activeVerb,
-  awaitsConsult,
-  WAITING_FOR_CONSULT,
+  betweenCallsLabel,
   suiteStatusParts,
   reviewActivityParts,
   reviewActivitySpans,
@@ -67,6 +66,7 @@ export function deriveLiveStatus(input: {
   phase: Phase;
   /** The run view's `briefCut`: a stop cut the brief, and BUILD takes it up again. */
   briefCut: boolean;
+  awaitsConsult: boolean;
   status: LifecycleState['status'];
   cancelled: boolean;
   startedAt: number | null;
@@ -124,6 +124,7 @@ export function deriveLiveStatus(input: {
     activeStage.stage === 'build' &&
     operation?.status === 'running' &&
     (operation.role === 'planner' || operation.role === 'escalation');
+  const betweenCalls = betweenCallsLabel(input, operation);
   const parts =
     input.phase === 'final-review'
       ? reviewActivitySpans(
@@ -131,13 +132,18 @@ export function deriveLiveStatus(input: {
         )
       : answeringConsult
         ? [{ text: activeVerb('escalating', null, input.plannerCall), tone: CREW_SEAT_ROLES.plan }]
-        : awaitsConsult(input, operation)
-          ? [{ text: WAITING_FOR_CONSULT, tone: 'textDim' as const }]
+        : betweenCalls !== null
+          ? [{ text: betweenCalls, tone: 'textDim' as const }]
           : [
               {
-                // An escalating brief that waits on no consult is BUILD's, and so is a brief a stop cut.
+                // BUILD runs the guided retry and any implementer call in the build stage.
                 text: activeVerb(
-                  input.phase === 'escalating' || input.briefCut ? 'implementing' : input.phase,
+                  input.phase === 'escalating' ||
+                    (activeStage.stage === 'build' &&
+                      operation?.status === 'running' &&
+                      operation.role === 'implementer')
+                    ? 'implementing'
+                    : input.phase,
                   null,
                   input.plannerCall,
                   input.plannerTurn,

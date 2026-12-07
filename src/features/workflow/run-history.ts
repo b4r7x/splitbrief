@@ -1,4 +1,5 @@
 import { isRunHeld, type RunRecord } from '../../core/sessions/run/record.js';
+import { recordedProjectOrigin } from '../../core/sessions/moved-project.js';
 import { readRunEvents } from '../../engine/events/replay.js';
 import { reapSessionOrphans } from '../../engine/orchestrator/run/orphan-reaper.js';
 import { loadEvents } from '../../stores/workflow/actions/load.js';
@@ -34,7 +35,10 @@ export async function readRunHistory(record: RunRecord): Promise<() => void> {
   // A crashed run's tool must finish before its interrupted call is read.
   if (!isRunHeld(record)) await reapSessionOrphans(record.ref.projectDir, record.ref.sessionId);
   const wentAway = processWentAway(record.status);
-  const replay = await readRunEvents(record.ref, { processWentAway: wentAway });
+  const replay = await readRunEvents(record.ref, {
+    processWentAway: wentAway,
+    projectOrigin: recordedProjectOrigin(record),
+  });
   const cut = wentAway ? interruptedCallEvents(replay.events, record.ref.projectDir) : [];
   // The replay closes on its own marker, which says when the process went away; the cut calls
   // belong to the history before it.

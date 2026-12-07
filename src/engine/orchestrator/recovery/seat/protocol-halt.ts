@@ -60,10 +60,5 @@ export async function haltSeatProtocolError(args: {
     error: args.error,
     phase: args.state.phase,
   });
-  return raisePendingRecovery(
-    { projectDir: args.wctx.projectDir, sessionId: args.wctx.sessionId, bus: args.wctx.bus },
-    args.state,
-    issue,
-    args.setTrackedState,
-  );
+  return raisePendingRecovery(args.wctx, args.state, issue, args.setTrackedState);
 }

@@ -5,6 +5,10 @@ export const DEFAULT_REDACTION_MARKER = '***REDACTED***';
 
 export interface RedactSecretsOptions {
   marker?: string | undefined;
+  /** A transcript wraps each logical line after publication. */
+  logicalLineAssignments?: boolean;
+  /** Coordinates in the current text after all preceding replacements. */
+  onReplacement?: (start: number, removed: number, inserted: number) => void;
 }
 
 export interface RedactSecretsResult {
@@ -20,7 +24,16 @@ export function redactSecretsWithMetadata(
   let result = msg;
   let redacted = false;
   const previouslyRedactedValues = new Set<string>();
+  let shift = 0;
+  function replaceAt(offset: number, match: string, replaced: string): string {
+    if (opts.onReplacement !== undefined && match !== replaced) {
+      opts.onReplacement(offset + shift, match.length, replaced.length);
+      shift += replaced.length - match.length;
+    }
+    return replaced;
+  }
   for (const { pattern, replacement } of KEY_PATTERNS) {
+    shift = 0;
     const replacementValue = replacement(marker);
     result = result.replace(pattern, (...args) => {
       redacted = true;
@@ -29,18 +42,25 @@ export function redactSecretsWithMetadata(
           ? replacementValue
           : replacementValue(args[0], ...args.slice(1));
       previouslyRedactedValues.add(replacedValue);
-      return replacedValue;
+      return replaceAt(args[args.length - 2], args[0], replacedValue);
     });
   }
+  shift = 0;
   const assignedSecretReplacement = replaceAssignedSecret(marker, previouslyRedactedValues);
-  result = result.replace(
-    ASSIGNED_SECRET_PATTERN,
-    (match, prefix: string, value: string, offset: number, fullString: string) => {
-      const replacedValue = assignedSecretReplacement(match, prefix, value, offset, fullString);
-      if (replacedValue !== match) redacted = true;
-      return replacedValue;
-    },
-  );
+  function maskAssignments(source: string, start: number): string {
+    return source.replace(ASSIGNED_SECRET_PATTERN, (match, prefix, value, offset) => {
+      const replacement = assignedSecretReplacement(match, prefix, value, offset, source);
+      if (replacement !== match) redacted = true;
+      return replaceAt(start + offset, match, replacement);
+    });
+  }
+  result = maskAssignments(result, 0);
+  // A later line is not trailing prose for a password on this line. Key blocks
+  // and cross-line assignments have already been masked with their full context.
+  if (opts.logicalLineAssignments && result.includes('\n')) {
+    shift = 0;
+    result = result.replace(/[^\n]+/g, maskAssignments);
+  }
   return { text: result, redacted };
 }
 

@@ -13,6 +13,7 @@ async function applyHoldingLiveness(
   const releaseLiveness = await acquireLiveness({
     projectDir: input.wctx.projectDir,
     sessionId: input.wctx.sessionId,
+    continueMode: input.wctx.continueMode,
     feature: input.state.feature,
   });
   try {

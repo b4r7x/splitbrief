@@ -2,6 +2,7 @@ import { ThemeText as Text, useTheme } from '../../../components/theme.js';
 import { Box } from 'ink';
 import type { FilterableItem } from '../../../components/pickers/filtering.js';
 import { terminalSizeStore } from '../../../stores/ui/terminal-size.js';
+import { fieldPublication } from '../../../utils/display-text/publication.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 import { useStores } from '../../../stores/use-many.js';
 import { ListEntry, planListEntries } from '../../../components/list-row/rows.js';
@@ -172,10 +173,14 @@ export function TwoColumnPicker<L extends FilterableItem, R extends { id: string
   const noticeLayout =
     notice === undefined || notice.message === null
       ? null
-      : layoutNotice(sanitizeTerminalDisplayText(notice.message), notice.severity, {
-          maxWidth: totalBoxWidth,
-          maxRows: BYLINE_ROWS,
-        });
+      : layoutNotice(
+          sanitizeTerminalDisplayText(fieldPublication(notice, 'message', notice.message)),
+          notice.severity,
+          {
+            maxWidth: totalBoxWidth,
+            maxRows: BYLINE_ROWS,
+          },
+        );
   const previewLines = showPreview ? bylineLines(previewText, totalBoxWidth) : [' '];
   const leftEmptyText = `No ${(leftProps.label ?? 'items').toLowerCase()} match`;
   const wheelStep = (direction: 'up' | 'down'): 1 | -1 => (direction === 'up' ? -1 : 1);

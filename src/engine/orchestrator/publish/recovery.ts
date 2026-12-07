@@ -1,8 +1,12 @@
+import { publicationRecord, type Publication } from '../../../utils/display-text/publication.js';
 import { formatRecoveryHeadlineSpans } from '../../../core/recovery/headline.js';
-import { formatResumeCommand } from '../../../core/recovery/resume-command.js';
+import { formatResumeCommand, type RunCommandRef } from '../../../core/recovery/resume-command.js';
 import type { ConsultReason } from '../../../core/schemas/consult.js';
 import type { RecoveryAction } from '../../../core/schemas/enums.js';
-import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
+import type {
+  RecoveryIssue,
+  UnconfirmedWorkspaceWritesGate,
+} from '../../../core/schemas/recovery/schemas.js';
 import type { StepRef } from '../../../core/schemas/run-step.js';
 import type { TaskId } from '../../../core/schemas/task.js';
 import type { ConsultRecord } from '../../../core/schemas/workflow/consult-record.js';
@@ -52,37 +56,43 @@ export function publishConsultAnswered(
 
 export function publishRecoveryPrompted(
   ctx: BusContext,
-  sessionId: string,
+  ref: RunCommandRef,
   issue: RecoveryIssue,
   at: StepRef,
-  reviewNone: boolean,
 ): void {
   const ts = Date.now();
   const headlineSpans = [...formatRecoveryHeadlineSpans(issue, ts)];
-  ctx.bus.publish({
-    type: 'recovery_prompted',
-    ts,
-    phase: ctx.phase,
-    issueId: issue.id,
-    reason: issue.reason,
-    headline: headlineSpans.map((part) => part.text).join(''),
-    headlineSpans,
-    resumeCommand: formatResumeCommand(sessionId, issue, reviewNone),
-    ...(issue.taskId !== undefined && { taskId: issue.taskId }),
-    files: issue.files,
-    affectedTaskIds: issue.affectedTaskIds,
-    availableActions: issue.availableActions,
-    recommendedAction: issue.recommendedAction,
-    issue,
-    at,
-  });
+  ctx.bus.publish(
+    publicationRecord({
+      type: 'recovery_prompted',
+      ts,
+      phase: ctx.phase,
+      issueId: issue.id,
+      reason: issue.reason,
+      headline: headlineSpans.map((part) => part.text).join(''),
+      headlineSpans,
+      resumeCommand: formatResumeCommand(ref, issue, ref.continueMode),
+      ...(issue.taskId !== undefined && { taskId: issue.taskId }),
+      files: issue.files,
+      affectedTaskIds: issue.affectedTaskIds,
+      availableActions: issue.availableActions,
+      recommendedAction: issue.recommendedAction,
+      issue,
+      at,
+    }),
+  );
 }
 
 type RecoveryOutcome = EngineEventOf<'recovery_resolved'>['outcome'];
 
 type RecoveryEventSpec =
   | { kind: 'selected'; reviewNone: boolean }
-  | { kind: 'failed'; message: string }
+  | {
+      kind: 'failed';
+      code?: string | undefined;
+      message: string | Publication;
+      gate?: UnconfirmedWorkspaceWritesGate | undefined;
+    }
   | {
       kind: 'resolved';
       outcome: RecoveryOutcome;
@@ -118,7 +128,15 @@ function publishRecoveryEvent(
     return;
   }
   if (spec.kind === 'failed') {
-    bus.publish({ type: 'recovery_action_failed', ...base, message: spec.message });
+    bus.publish(
+      publicationRecord({
+        type: 'recovery_action_failed',
+        ...base,
+        ...(spec.code !== undefined && { code: spec.code }),
+        message: spec.message,
+        ...(spec.gate !== undefined && { gate: spec.gate }),
+      }),
+    );
     return;
   }
   bus.publish({
@@ -135,8 +153,19 @@ export function publishRecoveryActionSelected(
   publishRecoveryEvent(opts, { kind: 'selected', reviewNone: opts.reviewNone === true });
 }
 
-export function publishRecoveryActionFailed(opts: RecoveryEventOpts & { message: string }): void {
-  publishRecoveryEvent(opts, { kind: 'failed', message: opts.message });
+export function publishRecoveryActionFailed(
+  opts: RecoveryEventOpts & {
+    code?: string | undefined;
+    message: string | Publication;
+    gate?: UnconfirmedWorkspaceWritesGate | undefined;
+  },
+): void {
+  publishRecoveryEvent(opts, {
+    kind: 'failed',
+    code: opts.code,
+    message: opts.message,
+    gate: opts.gate,
+  });
 }
 
 export function publishRecoveryResolved(

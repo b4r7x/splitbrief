@@ -1,12 +1,25 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Text } from 'ink';
 import { renderFeature } from '#testing/helpers/ink.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
 import { resetAllStores, seedBriefs } from '#testing/helpers/stores.js';
+import { layoutHomeNotice } from '../../../components/composer/home-hint.js';
+import { layoutPanelNotice } from '../../../components/notice.js';
 import { defaultTheme } from '../../../components/theme.js';
+import { continueRunCommand } from '../../../core/recovery/resume-command.js';
+import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
+import { createInitialState } from '../../../core/state/machine.js';
+import { createEventBus } from '../../../engine/events/bus.js';
+import { blockRecoveryAction } from '../../../engine/orchestrator/recovery/actions/shared.js';
 import { paint } from '../../../core/theme/paint.js';
 import { glyph, resolveGlyphTier } from '../../../lib/glyphs.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
+import { publication } from '../../../utils/display-text/publication.js';
+import { DEFAULT_REDACTION_MARKER, redactSecrets } from '../../../utils/redact/secrets.js';
+import { settle } from '../recovery/settle.js';
+import type { RecoveryDriverState } from '../recovery/types.js';
 import type { ComponentProps } from 'react';
 import { controlsStore } from '../../../stores/ui/controls.js';
 import { lifecycleStore } from '../../../stores/workflow/lifecycle/state.js';
@@ -589,4 +602,108 @@ describe('FeedbackRow', () => {
 
     ui.unmount();
   });
+
+  it.each([
+    'project',
+    'Bearer Foundation',
+    'password=fixtures',
+    'sk-learn-classification-examples',
+  ])(
+    'keeps a blocked Skip command in feedback notices and details while masking prose and plain strings for %s',
+    (name) => {
+      const credential = 'Bearer mF_9.B5f-4.1JqM';
+      const maskedCredential = `Bearer ${DEFAULT_REDACTION_MARKER}`;
+      const projectDir = join('/tmp/splitbrief-feedback-test', name);
+      const ref = { projectDir, sessionId: 'saved-run' };
+      const command = continueRunCommand(ref);
+      const commandText = String(command);
+      const state = createInitialState('install dependencies');
+      const issue: RecoveryIssue = {
+        id: 'rec-1',
+        reason: 'retry-exhausted',
+        phase: 'implementing',
+        status: 'awaiting-user',
+        message: 'T001 failed',
+        files: [],
+        affectedTaskIds: [],
+        details: [],
+        availableActions: ['skip-current-task', 'end-run'],
+        recommendedAction: 'skip-current-task',
+        createdAt: '2026-10-11T00:00:00.000Z',
+      };
+      const blocked = blockRecoveryAction({
+        ...ref,
+        state,
+        action: 'skip-current-task',
+        bus: createEventBus(),
+        issue,
+        code: 'unconfirmed-workspace-writes',
+        message: publication(
+          `SPLITBRIEF could not tell who wrote these protected files in ${projectDir}/workspace (${credential}): requirements.txt. Open `,
+          command,
+          ` in a terminal to decide. Plain copy: ${commandText}.`,
+        ),
+      });
+      const driver = {
+        prepared: { session: { ref } },
+        setInlineResume: () => {},
+        issue,
+      } as unknown as RecoveryDriverState;
+
+      settle(driver, blocked);
+      const typedFeedback = feedbackStore.get();
+      const clipped = layoutWorkflowFeedback(typedFeedback, 100, null, 1);
+      const full = layoutWorkflowFeedback(typedFeedback, 500, null, 3);
+      const home = layoutHomeNotice(typedFeedback, undefined, null, 500);
+      const panel = layoutPanelNotice(typedFeedback, { width: 500, maxRows: 3 });
+
+      const detailsMessage = clipped?.details?.message ?? '';
+      const fullText = full?.layout.rows.map((row) => row.text).join(' ') ?? '';
+      const homeText = home?.layout.rows.map((row) => row.text).join(' ') ?? '';
+      const panelText = panel?.rows.map((row) => row.text).join(' ') ?? '';
+
+      for (const rendered of [detailsMessage, fullText, homeText, panelText]) {
+        const extracted = /Open (.+?) in a terminal to decide\./.exec(rendered)?.[1];
+        expect(extracted).toBe(commandText);
+        const argv = execFileSync('/bin/sh', {
+          input: 'set -eu\nsplitbrief() { printf "%s\\0" splitbrief "$@"; }\n' + (extracted ?? ''),
+          encoding: 'utf8',
+        })
+          .split('\0')
+          .slice(0, -1);
+        expect(argv).toEqual(['splitbrief', 'continue', 'saved-run', '--project', projectDir]);
+        expect(rendered).not.toContain(credential);
+        expect(rendered).toContain(maskedCredential);
+        expect(rendered).toContain(redactSecrets(`Plain copy: ${commandText}.`));
+        expect(rendered.slice(0, rendered.indexOf('Open '))).toBe(
+          redactSecrets(
+            `SPLITBRIEF could not tell who wrote these protected files in ${projectDir}/workspace (${credential}): requirements.txt. `,
+          ),
+        );
+      }
+
+      // An identical plain string with no Publication origin stays on the ordinary masking path.
+      settle(driver, { ...blocked, message: String(blocked.message) });
+      const ordinaryFeedback = feedbackStore.get();
+      const expectedOrdinary = redactSecrets(blocked.message);
+      expect(layoutWorkflowFeedback(ordinaryFeedback, 100, null, 1)?.details?.message).toBe(
+        expectedOrdinary,
+      );
+      expect(
+        layoutWorkflowFeedback(ordinaryFeedback, 500, null, 3)
+          ?.layout.rows.map((row) => row.text)
+          .join(' '),
+      ).toBe(expectedOrdinary);
+      expect(
+        layoutHomeNotice(ordinaryFeedback, undefined, null, 500)
+          ?.layout.rows.map((row) => row.text)
+          .join(' '),
+      ).toBe(expectedOrdinary);
+      expect(
+        layoutPanelNotice(ordinaryFeedback, { width: 500, maxRows: 3 })
+          ?.rows.map((row) => row.text)
+          .join(' '),
+      ).toBe(expectedOrdinary);
+    },
+  );
 });

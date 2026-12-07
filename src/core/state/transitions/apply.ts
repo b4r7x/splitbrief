@@ -36,6 +36,7 @@ export function transitionApply(
     case 'ACCEPT_AS_IS':
       return {
         ...state,
+        ...(state.phase === 'complete' && action.by !== 'planner' && { reviewStatus: 'accepted' }),
         acceptedAsIs: {
           at: now.toISOString(),
           findings: action.findings,

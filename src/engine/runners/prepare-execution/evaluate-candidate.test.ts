@@ -227,7 +227,7 @@ describe('evaluateCandidate on a repo-local command without the grant', () => {
     },
     {
       purpose: 'resume',
-      fix: 'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.',
+      fix: 'Use a system-installed command, or grant permission when you continue. General syntax: `splitbrief continue --allow-repo-runners`.',
     },
     {
       purpose: 'spec',

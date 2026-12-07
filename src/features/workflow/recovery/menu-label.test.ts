@@ -109,16 +109,16 @@ it('gives Decide for me its own description when its decision is Skip brief', ()
 });
 
 it('carries the action seat and consequence before formatting the label', () => {
-  expect(
-    recoveryMenuRow('switch-seat', makeRecoveryIssue({ seat: 'build' }), false, false),
-  ).toMatchObject({
-    nameParts: [
-      { text: 'Change ', tone: 'text' },
-      { text: 'BUILD', tone: 'implementer' },
-      { text: ' tool', tone: 'text' },
-    ],
-    description: 'restarts this brief',
-  });
+  expect(recoveryMenuRow('switch-seat', makeRecoveryIssue({ seat: 'build' }), false)).toMatchObject(
+    {
+      nameParts: [
+        { text: 'Change ', tone: 'text' },
+        { text: 'BUILD', tone: 'implementer' },
+        { text: ' tool', tone: 'text' },
+      ],
+      description: 'restarts this brief',
+    },
+  );
 });
 
 describe('the words of a row that runs a brief again', () => {
@@ -223,7 +223,7 @@ describe('the words of a row that runs a brief again', () => {
 
 it('names Continue on a failed review under REVIEW None: no seat reviews again', () => {
   const issue = makeRecoveryIssue({ reason: 'review-failed' });
-  expect(recoveryMenuRow('revise', issue, false, true)).toMatchObject({
+  expect(recoveryMenuRow('revise', issue, true)).toMatchObject({
     nameParts: [{ text: 'Continue', tone: 'text' }],
   });
   expect(recoveryMenuActionLabel('revise', issue, true)).toBe('Continue');
@@ -231,7 +231,7 @@ it('names Continue on a failed review under REVIEW None: no seat reviews again',
 
 it('keeps the Review again hint dim', () => {
   expect(
-    recoveryMenuRow('revise', makeRecoveryIssue({ reason: 'review-failed' }), false, false),
+    recoveryMenuRow('revise', makeRecoveryIssue({ reason: 'review-failed' }), false),
   ).toMatchObject({
     nameParts: [{ text: 'Review again', tone: 'text' }],
     description: 'sends your note to the reviewer',
@@ -314,21 +314,32 @@ it.each([
     'puts back the files Apply replaced and removes the ones it created',
   ],
 ] as const)('keeps the %s %s action consequence dim', (reason, action, label, consequence) => {
-  expect(recoveryMenuRow(action, makeRecoveryIssue({ reason }), false, false)).toMatchObject({
+  expect(recoveryMenuRow(action, makeRecoveryIssue({ reason }), false)).toMatchObject({
     nameParts: [{ text: label, tone: 'text' }],
     description: consequence,
   });
 });
 
-it('End run names its kept changes only after a brief finished', () => {
-  const issue = makeRecoveryIssue({ reason: 'apply-conflict' });
-  expect(recoveryMenuRow('end-run', issue, true, false)).toMatchObject({
-    nameParts: [{ text: 'End run', tone: 'text' }],
-    description: 'closes this run, keeps its changes',
-  });
-  expect(recoveryMenuRow('end-run', issue, false, false)).toMatchObject({
-    nameParts: [{ text: 'End run', tone: 'text' }],
-  });
+it.each(['worktree', 'staged-copy'] as const)(
+  'explains the separate backup before ending a %s with an unresolved protected edit',
+  (kind) => {
+    const issue = makeRecoveryIssue({
+      reason: 'approval-denied',
+      files: ['yarn.lock'],
+      facts: { denialReason: 'APPROVAL_REQUIRED' },
+    });
+    const rows = recoveryMenuRows(issue, EMPTY_BRIEFS, false, kind);
+    expect(rows.find((row) => row.action === 'end-run')?.description).toBe(
+      'It removes the workspace. Any eligible edits go in run.patch. It backs up unresolved protected edits separately.',
+    );
+  },
+);
+
+it('names the checkout destination before End run', () => {
+  const rows = recoveryMenuRows(makeRecoveryIssue(), EMPTY_BRIEFS, false, 'checkout');
+  expect(rows.find((row) => row.action === 'end-run')?.description).toBe(
+    'keeps completed edits in checkout',
+  );
 });
 
 describe('recovery prompt', () => {

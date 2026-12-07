@@ -1,3 +1,4 @@
+import type { RunView } from '../../../core/run-view/reduce.js';
 import { CREW_SEAT_ROLES } from '../../../core/crew/seats.js';
 import {
   type RecoveryActionChoiceContext,
@@ -69,8 +70,8 @@ export function recoveryMenuActionLabel(
 export function recoveryMenuRow(
   action: RecoveryAction,
   issue: RecoveryIssue,
-  briefFinished: boolean,
   reviewNone: boolean,
+  workspaceKind?: RunView['workspaceKind'],
   skipEndsRun = false,
 ) {
   const label = recoveryActionParts(action, recoveryMenuContext(issue, reviewNone)).map(
@@ -84,20 +85,29 @@ export function recoveryMenuRow(
     key: recoveryActionKey(action),
     name: label.map((part) => part.text).join(''),
     nameParts: label,
+    group:
+      action === 'end-run' && workspaceKind !== undefined && workspaceKind !== 'checkout'
+        ? 'isolated-end-run'
+        : undefined,
     wrapName: true,
     keepWhole: 'label' as const,
-    description: recoveryMenuConsequence(action, issue, briefFinished, reviewNone, skipEndsRun),
+    description: recoveryMenuConsequence(action, issue, workspaceKind, reviewNone, skipEndsRun),
     badge: action === recommendedRecoveryAction(issue) ? 'recommended' : undefined,
   };
 }
 
-export function recoveryMenuRows(issue: RecoveryIssue, briefs: RunBriefs, reviewNone: boolean) {
+export function recoveryMenuRows(
+  issue: RecoveryIssue,
+  briefs: RunBriefs,
+  reviewNone: boolean,
+  workspaceKind?: RunView['workspaceKind'],
+) {
   const list = selectTaskListView(briefs);
   const taskId = issue.taskId ?? briefs.tasks[briefs.currentTask - 1]?.id;
   const skipEndsRun =
     taskId !== undefined && list.unannounced === 0 && allBriefsSkipped(list.items, taskId);
   return getRecoveryPromptActions(issue).map((action) =>
-    recoveryMenuRow(action, issue, list.finished > 0, reviewNone, skipEndsRun),
+    recoveryMenuRow(action, issue, reviewNone, workspaceKind, skipEndsRun),
   );
 }
 
@@ -111,7 +121,7 @@ const DECIDED_STEP_CONSEQUENCE: Partial<Record<RecoveryAction, string>> = {
 function recoveryMenuConsequence(
   action: RecoveryAction,
   issue: RecoveryIssue,
-  briefFinished: boolean,
+  workspaceKind: RunView['workspaceKind'],
   reviewNone: boolean,
   skipEndsRun: boolean,
 ): string | undefined {
@@ -120,7 +130,10 @@ function recoveryMenuConsequence(
       ? 'undoes brief file changes and ends with nothing built'
       : "undoes this brief's file changes";
   }
-  if (action === 'end-run') return briefFinished ? 'closes this run, keeps its changes' : undefined;
+  if (action === 'end-run' && workspaceKind !== undefined)
+    return workspaceKind === 'checkout'
+      ? 'keeps completed edits in checkout'
+      : 'It removes the workspace. Any eligible edits go in run.patch. It backs up unresolved protected edits separately.';
   if (action === 'accept-as-is')
     return issue.reason === 'review-input-too-large'
       ? 'accepts the result'

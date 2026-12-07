@@ -1,12 +1,18 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { STATE_FILE, sessionDir } from '../../../core/paths.js';
+import { continueRunCommand } from '../../../core/recovery/resume-command.js';
+import type { RetainedWorkspace } from '../../../core/schemas/retained-workspace.js';
+import { taskId } from '../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { movedProjectMessage } from '../../../core/sessions/moved-project.js';
+import { retentionError } from '../../../engine/orchestrator/isolation/retention.js';
+import { toErrorMessage } from '../../../utils/format/errors.js';
 import {
   activeApply,
   trackActiveApply,
@@ -256,7 +262,10 @@ describe('leaving with an empty composer over an old draft that cannot be remove
     expect(exit).toHaveBeenCalledTimes(1);
     expect(diagnostics).toEqual([
       { message: NOTE, presentation: 'at-exit' },
-      { message: 'Continue this run with: splitbrief continue one', presentation: 'at-exit' },
+      {
+        message: `Continue this run with: splitbrief continue one --project ${projectDir}`,
+        presentation: 'at-exit',
+      },
     ]);
   });
 });
@@ -426,7 +435,7 @@ describe('departure while this process applies the run at rest', () => {
     expect(exit).toHaveBeenCalledTimes(1);
     expect(diagnostics).toEqual([
       {
-        message: 'Continue this run with: splitbrief continue applying-run',
+        message: `Continue this run with: splitbrief continue applying-run --project ${projectDir}`,
         presentation: 'at-exit',
       },
     ]);
@@ -484,7 +493,7 @@ describe('a quit names the command that continues the run', () => {
     clearAllHandlers();
     stopStore.__testReset();
     feedbackStore.reset();
-    projectDir = createTempDir('handlers-quit-continue-');
+    projectDir = createTempProjectDir('handlers-quit-continue-');
     mkdirSync(sessionDir(projectDir, sessionId), { recursive: true });
     routerStore.init({
       screen: 'workflow',
@@ -558,7 +567,7 @@ describe('a quit names the command that continues the run', () => {
     expect(exit).toHaveBeenCalledTimes(1);
     expect(diagnostics).toEqual([
       {
-        message: `Continue this run with: splitbrief continue ${sessionId}`,
+        message: `Continue this run with: splitbrief continue ${sessionId} --project ${projectDir}`,
         presentation: 'at-exit',
       },
     ]);
@@ -600,6 +609,253 @@ describe('a quit names the command that continues the run', () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it('writes the move-back instruction instead of a continue command when quitting a moved run', () => {
+    const originalDir = join(projectDir, '..', 'original-project');
+    saveState(
+      makeWorkflowState({
+        phase: 'implementing',
+        workspace: {
+          kind: 'checkout',
+          path: originalDir,
+          base: { snapshotId: 'base', head: null },
+        },
+        lastFailure: {
+          step: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+          message: String(movedProjectMessage(originalDir)),
+          at: '2026-10-19T00:00:00.000Z',
+        },
+      }),
+    );
+    const exit = vi.fn();
+
+    requestQuit(exit);
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+    expect(diagnostics).toEqual([
+      {
+        message: String(movedProjectMessage(originalDir)),
+        presentation: 'at-exit',
+      },
+    ]);
+    expect(diagnostics[0]?.message).not.toContain('Continue this run with:');
+    expect(diagnostics[0]?.message).not.toContain(projectDir);
+  });
+
+  it('writes the continue command after the project folder returns to the saved original path', () => {
+    saveState(
+      makeWorkflowState({
+        phase: 'implementing',
+        workspace: {
+          kind: 'checkout',
+          path: projectDir,
+          base: { snapshotId: 'base', head: null },
+        },
+        lastFailure: {
+          step: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+          message: String(movedProjectMessage(projectDir)),
+          at: '2026-10-19T00:00:00.000Z',
+        },
+      }),
+    );
+    const exit = vi.fn();
+
+    requestQuit(exit);
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+    expect(diagnostics).toEqual([
+      {
+        message: `Continue this run with: splitbrief continue ${sessionId} --project ${projectDir}`,
+        presentation: 'at-exit',
+      },
+    ]);
+  });
+
+  it('writes the continue command after a quit from a run stopped by an ordinary failure', () => {
+    saveState(
+      makeWorkflowState({
+        phase: 'implementing',
+        lastFailure: {
+          step: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+          message: 'Planning failed.',
+          at: '2026-10-19T00:00:00.000Z',
+        },
+      }),
+    );
+    const exit = vi.fn();
+
+    requestQuit(exit);
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+    expect(diagnostics).toEqual([
+      {
+        message: `Continue this run with: splitbrief continue ${sessionId} --project ${projectDir}`,
+        presentation: 'at-exit',
+      },
+    ]);
+  });
+
+  it.each([
+    { kind: 'checkout' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'checkout' as const, folder: 'Bearer Foundation' },
+    { kind: 'worktree' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'worktree' as const, folder: 'Bearer Foundation' },
+    { kind: 'staged-copy' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'staged-copy' as const, folder: 'Bearer Foundation' },
+  ])(
+    'prints the exact unmasked move-back instruction while moved and the continue command once restored for $kind $folder with a real formatted receipt',
+    ({ kind, folder }) => {
+      const root = realpathSync(createTempDir('departure-moved-origin-'));
+      try {
+        const originalDir = join(root, folder);
+        const movedDir = join(root, 'moved-project');
+        mkdirSync(sessionDir(originalDir, sessionId), { recursive: true });
+        const workspacePath =
+          kind === 'checkout'
+            ? originalDir
+            : kind === 'worktree'
+              ? join(root, 'isolated-worktree')
+              : join(
+                  sessionDir(originalDir, sessionId),
+                  'stage-0123456789abcdef0123456789abcdef',
+                  'workspace',
+                );
+        const receipt = toErrorMessage(retentionError.moved(originalDir));
+        const state = makeWorkflowState({
+          phase: 'implementing',
+          workspace: { kind, path: workspacePath, base: { snapshotId: 'base', head: null } },
+          lastFailure: {
+            step: { kind: 'brief', taskId: taskId('T001'), attempt: 0 },
+            message: receipt,
+            at: '2026-12-08T00:00:00.000Z',
+          },
+        });
+        writeFileSync(join(sessionDir(originalDir, sessionId), STATE_FILE), JSON.stringify(state));
+        if (kind !== 'checkout') {
+          const retained: RetainedWorkspace = {
+            version: 1,
+            retained: true,
+            projectDir: originalDir,
+            sessionId,
+            owner: { runId: sessionId, buildSeat: 'c'.repeat(64) },
+            location:
+              kind === 'worktree'
+                ? { kind: 'worktree' }
+                : {
+                    kind: 'staged-copy',
+                    leaf: 'stage-0123456789abcdef0123456789abcdef',
+                    rootDirectory: { dev: 1, ino: 2, birthtimeMs: 3 },
+                  },
+            directory: { dev: 1, ino: 4, birthtimeMs: 5 },
+            snapshot: { head: '', files: [], dirtyFileContents: {} },
+            targetFiles: {},
+          };
+          writeFileSync(
+            join(sessionDir(originalDir, sessionId), 'retained-workspace.json'),
+            JSON.stringify(retained),
+          );
+        }
+
+        renameSync(originalDir, movedDir);
+        routerStore.init({
+          screen: 'workflow',
+          run: makeRunRecord({ ref: { projectDir: movedDir, sessionId } }),
+          execution: { kind: 'at-rest' },
+        });
+        diagnostics = [];
+        const movedExit = vi.fn();
+        requestQuit(movedExit);
+        expect(movedExit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+        expect(diagnostics).toEqual([
+          {
+            message: `This run started in ${originalDir}. Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.`,
+            presentation: 'at-exit',
+          },
+        ]);
+
+        renameSync(movedDir, originalDir);
+        routerStore.init({
+          screen: 'workflow',
+          run: makeRunRecord({ ref: { projectDir: originalDir, sessionId } }),
+          execution: { kind: 'at-rest' },
+        });
+        diagnostics = [];
+        const restoredExit = vi.fn();
+        requestQuit(restoredExit);
+        expect(restoredExit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+        expect(diagnostics).toEqual([
+          {
+            message: `Continue this run with: ${String(continueRunCommand({ projectDir: originalDir, sessionId }))}`,
+            presentation: 'at-exit',
+          },
+        ]);
+      } finally {
+        cleanupTempDir(root);
+      }
+    },
+  );
+
+  it('writes the move-back instruction when quitting a moved checkout with a pending recovery and no lastFailure, then the continue command after restoring', () => {
+    const root = realpathSync(createTempDir('departure-skip-moved-'));
+    try {
+      const originalDir = join(root, 'project');
+      const movedDir = join(root, 'moved-project');
+      mkdirSync(sessionDir(originalDir, sessionId), { recursive: true });
+      const state = makeWorkflowState({
+        phase: 'implementing',
+        workspace: {
+          kind: 'checkout',
+          path: originalDir,
+          base: { snapshotId: 'base', head: null },
+        },
+        pendingRecovery: makeRecoveryIssue({
+          reason: 'planner-call-failed',
+          taskId: taskId('T001'),
+          availableActions: ['retry-same-worker', 'skip-current-task', 'end-run'],
+          recommendedAction: 'retry-same-worker',
+        }),
+      });
+      writeFileSync(join(sessionDir(originalDir, sessionId), STATE_FILE), JSON.stringify(state));
+
+      renameSync(originalDir, movedDir);
+      routerStore.init({
+        screen: 'workflow',
+        run: makeRunRecord({ ref: { projectDir: movedDir, sessionId } }),
+        execution: { kind: 'at-rest' },
+      });
+      diagnostics = [];
+      const movedExit = vi.fn();
+      requestQuit(movedExit);
+      expect(movedExit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+      expect(diagnostics).toEqual([
+        {
+          message: String(movedProjectMessage(originalDir)),
+          presentation: 'at-exit',
+        },
+      ]);
+      expect(diagnostics[0]?.message).not.toContain('Continue this run with:');
+      expect(diagnostics[0]?.message).not.toContain(movedDir);
+
+      renameSync(movedDir, originalDir);
+      routerStore.init({
+        screen: 'workflow',
+        run: makeRunRecord({ ref: { projectDir: originalDir, sessionId } }),
+        execution: { kind: 'at-rest' },
+      });
+      diagnostics = [];
+      const restoredExit = vi.fn();
+      requestQuit(restoredExit);
+      expect(restoredExit).toHaveBeenCalledExactlyOnceWith('orderly-quit');
+      expect(diagnostics).toEqual([
+        {
+          message: `Continue this run with: ${String(continueRunCommand({ projectDir: originalDir, sessionId }))}`,
+          presentation: 'at-exit',
+        },
+      ]);
+    } finally {
+      cleanupTempDir(root);
+    }
+  });
+
   it('names an old draft before the continue line', () => {
     const dir = sessionDir(projectDir, sessionId);
     writeSessionDraft({ projectDir, sessionId }, createDraftDocument('my unsent draft'));
@@ -615,7 +871,7 @@ describe('a quit names the command that continues the run', () => {
           presentation: 'at-exit',
         },
         {
-          message: `Continue this run with: splitbrief continue ${sessionId}`,
+          message: `Continue this run with: splitbrief continue ${sessionId} --project ${projectDir}`,
           presentation: 'at-exit',
         },
       ]);

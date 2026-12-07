@@ -1,3 +1,4 @@
+import { pasteCommand, printedCommand } from '../helpers/printed-command.js';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -142,21 +143,20 @@ it('e2e: the halt names --action accept-as-is, which accepts a final review that
         availableActions: expect.arrayContaining(['accept-as-is']),
       },
     ]);
-    const applyAsIs = `splitbrief continue ${sessionId} --action apply-as-is`;
-    const acceptLine = run.stderr.split('\n').find((line) => line.startsWith('Accept as is: '));
-    expect(acceptLine, run.stderr).toBe(
-      `Accept as is: splitbrief continue ${sessionId} --action accept-as-is [--plain|--json]`,
+    const applyAsIs = `splitbrief continue ${sessionId} --project ${target.projectDir} --action apply-as-is --json`;
+    const command = printedCommand(run.stderr, 'Accept as is');
+    const accepted = pasteCommand(target, command);
+    expect(command).toBe(
+      `splitbrief continue ${sessionId} --project ${target.projectDir} --action accept-as-is --json`,
     );
-    const acceptArgs = (acceptLine ?? '')
-      .replace(/^Accept as is: splitbrief /, '')
-      .replace(/ \[--plain\|--json\]$/, '')
-      .split(' ');
-
-    const accepted = await cli(target, acceptArgs, { json: true, timeoutMs: 60_000 });
     expect(accepted.exitCode, `${accepted.stdout}\n${accepted.stderr}`).toBe(0);
     expect(
       jsonRecords(accepted.stdout).filter((record) => record.type === 'ready_to_apply'),
     ).toMatchObject([{ sessionId, override: true, applyCommand: applyAsIs }]);
+    expect(jsonRecords(accepted.stdout).find((record) => record.type === 'result')).toMatchObject({
+      reviewStatus: 'accepted',
+      outcome: 'success',
+    });
     const acceptedLines = accepted.stderr.split('\n');
     const acceptedAt = acceptedLines.indexOf(ACCEPTED_SENTENCE);
     expect(acceptedAt, accepted.stderr).toBeGreaterThan(-1);
@@ -170,7 +170,7 @@ it('e2e: the halt names --action accept-as-is, which accepts a final review that
     const refused = await cli(target, ['continue', sessionId, '--action', 'apply']);
     expect(refused.exitCode, `${refused.stdout}\n${refused.stderr}`).toBe(1);
     expect(refused.stderr).toContain(
-      `Run ${sessionId} was accepted as is with 1 red check; apply it as is with: ${applyAsIs}`,
+      `Run ${sessionId} was accepted as is with 1 red check; apply it as is with: ${applyAsIs.replace('--json', '--plain')}`,
     );
     expect(readFileSync(statePath, 'utf8')).toBe(stateAccepted);
     expect(checkoutEntries(target.projectDir)).toEqual(checkoutBeforeRun);

@@ -1,6 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { appendEngineEvent } from '#testing/helpers/session-log.js';
+import { seedReadyRun } from '../helpers/applying-run.js';
+import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { DEFAULT_REDACTION_MARKER } from '../../../src/utils/redact/secrets.js';
+import { withBuiltCliTerminal } from '../helpers/built-cli-terminal.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
 import type { PlanAnswer } from '../../../src/core/schemas/plan.js';
@@ -157,6 +162,126 @@ process.stdout.write(JSON.stringify({ result: ${JSON.stringify(questions)} }));
     );
   } finally {
     home.restore();
+    cleanupTempDir(target.tmpDir);
+  }
+});
+
+it.each([
+  [80, 'Copy the connection details to the support request for the test: password:'],
+  [
+    160,
+    'Copy the connection details to the support request so the account owner can review the database test: password:',
+  ],
+] as const)(
+  'masks a multiline opening request in both transcript views at %i columns',
+  async (cols, label) => {
+    const target = createStopContinueFixture(() => '', {
+      isolation: 'none',
+      consult: () => `() => ${JSON.stringify(JSON.stringify({ result: questions }))}`,
+    });
+    const home = useTrustHome('multiline-transcript');
+    const request = `${label} example\nNext step`;
+    try {
+      const env: Readonly<Record<string, string>> = {
+        ...safeChildEnvironment(home.home),
+        XDG_STATE_HOME: target.stateHome,
+      };
+      await trustDeclaredRunners({
+        projectDir: target.projectDir,
+        config: loadConfig(target.projectDir).config,
+        pathEnv: env.PATH ?? '',
+      });
+      const terminal = {
+        viewport: { cols, rows: 50 },
+        requirement: 'required' as const,
+        env,
+      };
+      for (const view of ['live', 'reopened'] as const) {
+        const sessionId = readActive(target.projectDir);
+        if (view === 'reopened' && !sessionId) throw new Error('Missing opening request run');
+        const args = view === 'live' ? ['start', request] : ['continue', String(sessionId)];
+        await withBuiltCliTerminal(
+          {
+            ...terminal,
+            argv: ['dist/cli.js', ...args, '--project', target.projectDir, '--allow-repo-runners'],
+          },
+          async (_child, screen, _buffer, until) => {
+            await until(() => expect(screen()).toContain(question), wait);
+            const lines = screen().split('\n');
+            const start = lines.findIndex((line) => line.includes('❯ Copy the connection details'));
+            const column = lines[start]?.indexOf('❯ Copy') ?? 0;
+            expect.soft(start, view).toBeGreaterThanOrEqual(0);
+            expect
+              .soft(
+                lines.slice(start, start + 3).map((line) => line.slice(column).trim()),
+                view,
+              )
+              .toEqual([`❯ ${label}`, DEFAULT_REDACTION_MARKER, 'Next step']);
+          },
+        );
+      }
+    } finally {
+      home.restore();
+      cleanupTempDir(target.tmpDir);
+    }
+  },
+);
+
+it.each([80, 160])('displays a planner reply live and reopened at %i columns', async (cols) => {
+  const target = createStopContinueFixture();
+  try {
+    const { ref } = await seedReadyRun(target);
+    const reply = {
+      type: 'planner_text',
+      role: 'planner',
+      phase: 'researching',
+      content: 'markdown',
+      ts: 1000,
+      text: [
+        '```pem',
+        '-----BEGIN PRIVATE KEY-----',
+        'SYNTHETIC-KEY-BODY',
+        '-----END PRIVATE KEY-----',
+        '```',
+        'Keep this instruction.',
+        '',
+        'Password: required',
+        'Ask your administrator to set it.',
+        '',
+        '```text',
+        'DB_PASSWORD=required',
+        '```',
+        'A password is required.',
+      ].join('\n'),
+    } as const;
+    for (const view of ['live', 'reopened'] as const) {
+      await withBuiltCliTerminal(
+        {
+          viewport: { cols, rows: 50 },
+          requirement: 'required',
+          argv: ['dist/cli.js', 'continue', ref.sessionId, '--project', ref.projectDir],
+          env: { ...safeChildEnvironment(target.tmpDir), XDG_STATE_HOME: target.stateHome },
+        },
+        async (_child, screen, _buffer, until) => {
+          await until(() => expect(screen()).toContain('Ready to apply'), wait);
+          if (view === 'live') appendEngineEvent(ref, reply);
+          await until(() => expect(screen()).toContain('A password is required.'), wait);
+          const frame = screen();
+          const lines = frame.split('\n');
+          const begin = lines.findIndex((line) => line.includes('-----BEGIN PRIVATE KEY-----'));
+          expect.soft(begin, view).toBeGreaterThanOrEqual(0);
+          expect.soft(lines[begin + 1], view).toContain(DEFAULT_REDACTION_MARKER);
+          expect.soft(lines[begin + 2], view).toContain('-----END PRIVATE KEY-----');
+          expect.soft(frame, view).not.toContain('SYNTHETIC-KEY-BODY');
+          expect.soft(lines.slice(begin + 3).join('\n'), view).toContain('Keep this instruction.');
+          expect.soft(frame, view).toContain('Password: REDACTED');
+          expect.soft(frame, view).toContain('Ask your administrator to set it.');
+          expect.soft(frame, view).toContain('DB_PASSWORD=***REDACTED***');
+          expect.soft(frame.match(/\*\*\*REDACTED\*\*\*/gu), view).toHaveLength(2);
+        },
+      );
+    }
+  } finally {
     cleanupTempDir(target.tmpDir);
   }
 });

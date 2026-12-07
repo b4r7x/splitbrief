@@ -1,6 +1,17 @@
+import { redactSecrets } from '../../utils/redact/secrets.js';
+import { sanitizeTerminalDiagnosticText } from '../../utils/display-text/diagnostic.js';
+import { publicationRecord, type Publication } from '../../utils/display-text/publication.js';
+import {
+  continueRunCommand,
+  formatResumeCommand,
+  unconfirmedWorkspaceWritesMessage,
+} from '../../core/recovery/resume-command.js';
+import { parseShellCommand } from '../../utils/parse-shell-command.js';
 import { RoutingReasonSchema } from '../../core/schemas/brief-execution.js';
 import type { SessionLogEventEntry } from '../../core/schemas/session-log.js';
 import { readSessionLogWithDiagnostics } from '../../core/sessions/log/reader.js';
+import { movedProjectMessage } from '../../core/sessions/moved-project.js';
+import { readRecordedProjectOrigin } from '../../core/sessions/run/record-io.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
 import { isRecord, narrowRecord } from '../../utils/type-guards.js';
 import { parseEngineEvent } from './schema.js';
@@ -19,11 +30,26 @@ export interface RunReplay {
   diagnostics: RunReplayDiagnostics;
 }
 
+type MovedProjectReceipt = Readonly<{ current: string; previous: string; published: Publication }>;
+
 export async function readRunEvents(
   ref: SessionRef,
-  opts: { processWentAway?: boolean } = {},
+  opts: { processWentAway?: boolean; projectOrigin?: string | undefined } = {},
 ): Promise<RunReplay> {
   const { entries, diagnostics: read } = await readSessionLogWithDiagnostics(ref);
+  let movedMessage: MovedProjectReceipt | null | undefined;
+  const resolveMovedMessage = () => {
+    if (movedMessage !== undefined) return movedMessage;
+    const origin = opts.projectOrigin ?? readRecordedProjectOrigin(ref);
+    if (origin === undefined) {
+      movedMessage = null;
+      return null;
+    }
+    const published = movedProjectMessage(origin);
+    const current = String(published);
+    movedMessage = { current, previous: sanitizeTerminalDiagnosticText(current), published };
+    return movedMessage;
+  };
 
   const replayed: EngineEvent[] = [];
   const failedTypes: string[] = [];
@@ -72,7 +98,16 @@ export async function readRunEvents(
       continue;
     }
     parsedTypes.add(entry.type);
-    replayed.push(event);
+    replayed.push(
+      event.type === 'recovery_prompted'
+        ? normalizeRecoveryCommand(ref, event)
+        : event.type === 'recovery_action_failed' && event.gate !== undefined
+          ? publicationRecord({
+              ...event,
+              message: unconfirmedWorkspaceWritesMessage(ref, event.gate),
+            })
+          : restoreMovedProjectPublication(event, resolveMovedMessage),
+    );
   }
 
   const unknownTypes = failedTypes.filter((type) => !parsedTypes.has(type));
@@ -113,6 +148,70 @@ export async function readRunEvents(
     events: [started, ...replayed, complete],
     diagnostics: { total: eventEntries, skipped, unknownTypes },
   };
+}
+
+function restoreMovedProjectPublication(
+  event: EngineEvent,
+  resolveMovedMessage: () => MovedProjectReceipt | null,
+): EngineEvent {
+  if (
+    event.type !== 'error' &&
+    event.type !== 'run_failed' &&
+    event.type !== 'recovery_action_failed'
+  ) {
+    return event;
+  }
+  const expected = resolveMovedMessage();
+  if (
+    expected === null ||
+    (event.message !== expected.current && event.message !== expected.previous)
+  )
+    return event;
+  // Older Skip refusals recorded only the formatted message.
+  if (
+    event.type === 'recovery_action_failed' &&
+    event.action === 'skip-current-task' &&
+    event.code === undefined
+  ) {
+    return publicationRecord({
+      ...event,
+      code: 'isolation-project-moved',
+      message: expected.published,
+    });
+  }
+  return publicationRecord({ ...event, message: expected.published });
+}
+
+function normalizeRecoveryCommand(
+  ref: SessionRef,
+  event: EngineEventOf<'recovery_prompted'>,
+): EngineEventOf<'recovery_prompted'> {
+  const words = parseShellCommand(event.resumeCommand);
+  const [, , , firstFlag, value, flag] = words;
+  if (firstFlag === '--project') {
+    const last = words.at(-1);
+    const mode = last === '--plain' || last === '--json' ? last : undefined;
+    const command = continueRunCommand(ref, flag === '--action' ? words[6] : undefined, mode);
+    const expected = parseShellCommand(String(command));
+    const sameRun =
+      words.length === expected.length &&
+      words.every(
+        (word, index) =>
+          word === expected[index] || (index === 4 && word === redactSecrets(ref.projectDir)),
+      );
+    // Old journals can hold a different shell spelling or an already masked operand.
+    return sameRun ? publicationRecord({ ...event, resumeCommand: command }) : event;
+  }
+  const mode = flag === '--plain' ? '--plain' : '--json';
+  const resumeCommand =
+    event.issue !== undefined
+      ? formatResumeCommand(ref, event.issue, mode)
+      : continueRunCommand(
+          ref,
+          firstFlag === '--action' ? value : undefined,
+          firstFlag === '--action' ? mode : undefined,
+        );
+  return publicationRecord({ ...event, resumeCommand });
 }
 
 export function normalizeLoggedTaskRouting(entry: SessionLogEventEntry): SessionLogEventEntry {

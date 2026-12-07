@@ -226,15 +226,15 @@ describe('wrappedProseTexts', () => {
     const lines = wrappedProseTexts(row, 69);
 
     expect(lines).toEqual([
-      'Fix check V2 · npm run test-ci · 2 failures gone · 3 others left ',
+      'Fix check V2 · npm run test-ci · 2 failures gone · 3 others left',
       '3m 0s',
     ]);
     for (const line of lines) expect(line.trimEnd().endsWith('·')).toBe(false);
   });
 
-  it('leaves the first row and a trailing break space as the wrapper wrote them', () => {
+  it('leaves leading indentation on the first row and drops the break space at a wrap', () => {
     expect(wrappedProseTexts('  indented', 20)).toEqual(['  indented']);
-    expect(wrappedProseTexts('aaaa bbbb cccc', 10)).toEqual(wrappedRowTexts('aaaa bbbb cccc', 10));
+    expect(wrappedProseTexts('aaaa bbbb cccc', 10)).toEqual(['aaaa bbbb', 'cccc']);
   });
 
   it('keeps inline separators, source-line bullets and indentation', () => {
@@ -245,7 +245,7 @@ describe('wrappedProseTexts', () => {
 
   it('breaks a path wider than the row after a slash', () => {
     expect(wrappedProseTexts('see the file frontend/src/components/app.ts', 20)).toEqual([
-      'see the file ',
+      'see the file',
       'frontend/src/',
       'components/app.ts',
     ]);
@@ -254,7 +254,7 @@ describe('wrappedProseTexts', () => {
   it('hard wraps an oversized token after a separator', () => {
     const lines = wrappedProseTexts('aaa · abcdefghijklmnop', 9);
 
-    expect(lines.map((line) => line.trim())).toEqual(['aaa', 'abcdefg', 'hijklmnop']);
+    expect(lines.map((line) => line.trim())).toEqual(['aaa', 'abcdefghi', 'jklmnop']);
     expect(lines.every((line) => !line.trimEnd().endsWith(' ·'))).toBe(true);
     expect(lines.every((line) => getTerminalCellWidth(line) <= 9)).toBe(true);
   });

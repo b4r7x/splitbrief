@@ -1,4 +1,6 @@
+import { publication } from '../../../utils/display-text/publication.js';
 import { continueRunCommand } from '../../../core/recovery/resume-command.js';
+import { movedProjectMessage, movedProjectOrigin } from '../../../core/sessions/moved-project.js';
 import { readRunRecord } from '../../../core/sessions/run/record-io.js';
 import { isRunHeldElsewhere } from '../../../core/sessions/run/record.js';
 import { activeApply } from '../../../engine/orchestrator/session-lifecycle/shutdown.js';
@@ -61,8 +63,11 @@ function leave(departure: Departure | null): void {
       try {
         const record = readRunRecord(route.run.ref, configStore.reviewNone());
         if (record.status.kind !== 'closed' && !isRunHeldElsewhere(record)) {
+          const original = movedProjectOrigin(record);
           warnStderr(
-            `Continue this run with: ${continueRunCommand(route.run.ref.sessionId)}`,
+            original !== undefined
+              ? movedProjectMessage(original)
+              : publication(`Continue this run with: `, continueRunCommand(route.run.ref)),
             'at-exit',
           );
         }

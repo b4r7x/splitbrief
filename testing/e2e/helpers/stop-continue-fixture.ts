@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readFileSync,
   readdirSync,
   writeFileSync,
@@ -520,14 +521,15 @@ export function applyRun(
 export function createStopContinueFixture(
   implementerScript?: (projectDir: string) => string,
   options: {
+    projectName?: string;
     isolation?: IsolationStrategy;
     consult?: (tmpDir: string) => string;
     builtCli?: true;
     protectedWrite?: string | undefined;
   } = {},
 ): StopContinueFixture {
-  const tmpDir = mkdtempSync(join(tmpdir(), 'splitbrief-stop-continue-'));
-  const projectDir = join(tmpDir, 'project');
+  const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), 'splitbrief-stop-continue-')));
+  const projectDir = join(tmpDir, options.projectName ?? 'project');
   mkdirSync(projectDir, { recursive: true });
   const script = implementerScript ?? (() => implementerHoldScript(tmpDir));
 

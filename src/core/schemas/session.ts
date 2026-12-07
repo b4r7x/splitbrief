@@ -23,6 +23,7 @@ const SessionBaseSchema = z.object({
   phase: PhaseSchema.optional(),
   mode: WorkflowModeSchema.optional(),
   stop: StopKindSchema.optional(),
+  acceptedBy: z.literal('user').optional(),
   apply: z.enum(['ready', 'applied', 'undone', 'discarded']).optional(),
 });
 

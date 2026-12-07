@@ -3,7 +3,7 @@ import { recoveryFactString } from '../../../../core/schemas/recovery/facts.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import { allBriefsSkipped } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
-import { toErrorMessage } from '../../../../utils/format/errors.js';
+import { errorText, toErrorMessage } from '../../../../utils/format/errors.js';
 import { publishInfo, publishWarning } from '../../publish/notice.js';
 import { publishRecoveryResolved } from '../../publish/recovery.js';
 import { assertProjectNotMoved, retentionError } from '../../isolation/retention.js';
@@ -27,6 +27,20 @@ export async function applySkipCurrentTaskRecoveryAction(
   opts: ApplyRecoveryActionOptions,
   issue: RecoveryIssue,
 ): Promise<ApplyRecoveryActionResult> {
+  // The Skip works in the run's recorded workspace, so a moved project is refused before a write.
+  try {
+    await assertProjectNotMoved(opts, opts.state.workspace);
+  } catch (err) {
+    if (!retentionError.isMoved(err)) throw err;
+    return blockRecoveryAction({
+      ...opts,
+      issue,
+      code: 'isolation-project-moved',
+      message: errorText(err),
+      publishSelected: true,
+    });
+  }
+
   // A previous pass can record the skip and stop before it closes the run.
   if (
     issue.status === 'applying' &&
@@ -48,20 +62,6 @@ export async function applySkipCurrentTaskRecoveryAction(
     });
   }
 
-  // The Skip works in the run's recorded workspace, so a moved project is refused before a write.
-  try {
-    await assertProjectNotMoved(opts, opts.state.workspace);
-  } catch (err) {
-    if (!retentionError.isMoved(err)) throw err;
-    return blockRecoveryAction({
-      ...opts,
-      issue,
-      code: 'isolation-project-moved',
-      message: err.message,
-      publishSelected: true,
-    });
-  }
-
   let keeps: string[] = [];
   if (opts.state.workspace && opts.state.workspace.kind !== 'checkout') {
     try {
@@ -78,7 +78,8 @@ export async function applySkipCurrentTaskRecoveryAction(
         ...opts,
         issue,
         code: 'unconfirmed-workspace-writes',
-        message: err.message,
+        message: errorText(err),
+        gate: err.data,
       });
     }
   }

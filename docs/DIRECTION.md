@@ -18,7 +18,7 @@ Any wait > 5 seconds must show proof of life: the current phase or a recent exce
 
 ### 3. One command for session continuity
 
-Users should never think about session lifecycle. `splitbrief continue` figures out the right thing: it resolves the session by alias, id or the active pointer and resumes it from saved state. Kill the tmux-complexity of separate session commands for the 90% case.
+Users should never think about session lifecycle. `splitbrief continue` figures out the right thing: it resolves the session by alias, id or the active pointer and resumes it from saved state. A printed continue command selects the project so the operator can use it from any folder.
 
 ### 4. Progressive disclosure everywhere
 

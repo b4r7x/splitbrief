@@ -1,3 +1,4 @@
+import { headlessFlag } from '../../core/recovery/resume-command.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import { haltOf } from '../../core/recovery/halt.js';
 import type { WorkflowState } from '../../core/schemas/workflow/state.js';
@@ -66,7 +67,13 @@ export async function takeDecidedStep(
   )
     return undefined;
   const decided = await applyDecidedRecovery(
-    { ...run.ref, state, bus: recoveryBus(run), config: run.prepared.config },
+    {
+      ...run.ref,
+      continueMode: headlessFlag(run.plain),
+      state,
+      bus: recoveryBus(run),
+      config: run.prepared.config,
+    },
     () => run.prepared.config,
     undefined,
   );
@@ -96,9 +103,9 @@ export async function takeResumePreflight(run: HeadlessRun): Promise<boolean> {
       await publishHandoffNotice(run, preflight);
     emitRecoveryAndFailIfPending({
       state: preflight,
-      sessionId: run.ref.sessionId,
+      ...run.ref,
       reviewNone: resolveReviewCadence(run.prepared.config) === 'none',
-      writeRecord: run.writeRecord,
+      plain: run.plain,
     });
   }
   return false;

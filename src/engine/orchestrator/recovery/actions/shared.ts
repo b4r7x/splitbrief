@@ -1,7 +1,11 @@
+import { publicationRecord, type Publication } from '../../../../utils/display-text/publication.js';
 import { resolveReviewCadence } from '../../../../core/config/runtime/resolve.js';
 import { writeEvidenceLedger } from '../../../../core/evidence/ledger-storage.js';
 import { isRetiredRecoveryReason } from '../../../../core/recovery/halt.js';
-import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
+import type {
+  RecoveryIssue,
+  UnconfirmedWorkspaceWritesGate,
+} from '../../../../core/schemas/recovery/schemas.js';
 import { type Task, isTaskCompleted } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import type { UserMessageInput } from '../../../../core/types/user-input.js';
@@ -120,7 +124,8 @@ export function briefWords(taskId: Task['id'], comment: UserMessageInput | undef
 export function blockRecoveryAction(
   opts: ApplyRecoveryActionOptionsWithIssue & {
     code: RecoveryActionBlockedCode;
-    message: string;
+    message: string | Publication;
+    gate?: UnconfirmedWorkspaceWritesGate | undefined;
     implementerProfile?: string | undefined;
     publishSelected?: boolean | undefined;
   },
@@ -138,9 +143,11 @@ export function blockRecoveryAction(
     phase: opts.state.phase,
     issue: opts.issue,
     action: opts.action,
+    code: opts.code,
     message: opts.message,
+    ...(opts.gate !== undefined && { gate: opts.gate }),
   });
-  return {
+  return publicationRecord({
     ok: false,
     action: opts.action,
     state: opts.state,
@@ -149,7 +156,7 @@ export function blockRecoveryAction(
     message: opts.message,
     issue: opts.issue,
     implementerProfile: opts.implementerProfile,
-  };
+  });
 }
 
 export function currentRecoveryTask(state: WorkflowState, issue: RecoveryIssue): Task | undefined {

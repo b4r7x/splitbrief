@@ -112,7 +112,14 @@ export function applyReviewCorrectionAction(
   // REVIEW None runs no review that reads a note, so the words stay the steer of the next brief.
   const comment = reviewIsNone(opts) ? undefined : opts.comment;
   const correction = comment?.text ?? '';
-  let state = saveRecoveryAnswer(opts, issue, [{ type: 'REVIEW_CORRECTION', text: correction }]);
+  let state = saveRecoveryAnswer(opts, issue, [
+    {
+      type: 'REVIEW_CORRECTION',
+      text: correction,
+      ...(issue.proposedFix !== undefined && { approvedFix: issue.proposedFix }),
+      ...(opts.action === 'keep-fixing' && { keepFixing: true }),
+    },
+  ]);
   let correctionRecorded = false;
   if (comment !== undefined && correction.trim() !== '') {
     recordUserMessage({ ...ref, bus: opts.bus, phase: opts.state.phase }, comment);

@@ -1,3 +1,4 @@
+import { printedCommand, pasteCommand } from '../helpers/printed-command.js';
 import { spawn } from 'node:child_process';
 import { ok } from 'node:assert/strict';
 import { once } from 'node:events';
@@ -141,12 +142,9 @@ it('prints the same runnable recovery command in JSON and stderr for a Bearer ru
     if (recovery === undefined) throw new Error('Missing recovery command');
     expect(halted.stderr).not.toContain(secret);
     expect(halted.stdout).not.toContain(secret);
-    const printed = halted.stderr.match(/^Continue with: (.+) \[--plain\|--json\]$/m)?.[1];
+    const printed = printedCommand(halted.stderr, 'Continue with');
     expect(printed).toBe(recovery.resumeCommand);
-    if (printed === undefined) throw new Error('Missing stderr recovery command');
-    const [executable, ...args] = printed.split(' ');
-    expect(executable).toBe('splitbrief');
-    const ended = await cli(target, args, options);
+    const ended = pasteCommand(target, printed);
     expect(ended.exitCode, ended.stderr).toBe(0);
     expect(readInvocation(ended, 'session', 'success').last).toMatchObject({
       status: { kind: 'closed', as: 'ended' },
@@ -261,8 +259,10 @@ writeFileSync(${JSON.stringify(MARKER_FILE)}, ${JSON.stringify(MARKER_SOURCE)});
       const ready = opening.records.find((record) => record.type === 'ready_to_apply');
       if (ready === undefined) throw new Error('The run did not reach Apply');
       const command = action === 'apply' ? ready.applyCommand : ready.discardCommand;
-      const [, ...argv] = command.split(' ');
-      const settled = await cli(target, argv, args);
+      expect(command).toBe(
+        printedCommand(started.stderr, action === 'apply' ? 'Apply with' : 'Discard with'),
+      );
+      const settled = pasteCommand(target, command);
       expect(settled.exitCode, settled.stderr).toBe(0);
       const closing = readInvocation(settled, 'session', 'success');
       expect(closing.sessionId).toBe(opening.sessionId);

@@ -1,13 +1,18 @@
 import { resolve } from 'node:path';
-import { redactSecrets } from '../utils/redact/secrets.js';
+import {
+  jsonPublication,
+  publication,
+  publishText,
+  type Publication,
+} from '../utils/display-text/publication.js';
 import { confinedAppendFileSync } from './fs/confined.js';
 import { rejectSymlinkTarget } from './fs/secure.js';
 
 export interface Logger {
-  debug: (message: string, data?: unknown) => void;
-  info: (message: string, data?: unknown) => void;
-  warn: (message: string, data?: unknown) => void;
-  error: (message: string, data?: unknown) => void;
+  debug: (message: string | Publication, data?: unknown) => void;
+  info: (message: string | Publication, data?: unknown) => void;
+  warn: (message: string | Publication, data?: unknown) => void;
+  error: (message: string | Publication, data?: unknown) => void;
 }
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -33,8 +38,12 @@ export function resetLoggerForTests(): void {
   enabled = false;
 }
 
-function serializeData(data: unknown): string {
+function serializeData(data: unknown): string | Publication {
   try {
+    if (typeof data === 'object' && data !== null) {
+      const typed = jsonPublication(data);
+      if (typed !== undefined) return typed;
+    }
     const json: string | undefined = JSON.stringify(data);
     return json ?? String(data);
   } catch {
@@ -42,12 +51,15 @@ function serializeData(data: unknown): string {
   }
 }
 
-function write(level: LogLevel, scope: string, message: string, data: unknown): void {
+function write(level: LogLevel, scope: string, message: string | Publication, data: unknown): void {
   if (!enabled || projectDir === undefined || relativePath === undefined) return;
-  const suffix = data === undefined ? '' : ` ${serializeData(data)}`;
-  const entry = redactSecrets(
-    `${new Date().toISOString()} ${level.toUpperCase()} ${process.pid} [${scope}] ${message}${suffix}`,
-  ).replaceAll('\n', '\\n');
+  const prefix = `${new Date().toISOString()} ${level.toUpperCase()} ${process.pid} [${scope}] `;
+  const suffix = data === undefined ? '' : serializeData(data);
+  const line =
+    typeof message === 'string' && typeof suffix === 'string'
+      ? prefix + message + (data === undefined ? '' : ' ' + suffix)
+      : publication(prefix, message, data === undefined ? '' : ' ', suffix);
+  const entry = publishText(line, (text) => text).text.replaceAll('\n', '\\n');
   try {
     // Re-checked on every append, like the session-log appender: the target can
     // be swapped for a symlink between writes, and a symlinked parent must not

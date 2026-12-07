@@ -1,7 +1,7 @@
+import { DEFAULT_REDACTION_MARKER } from '../utils/redact/secrets.js';
 import { describe, expect, it } from 'vitest';
 import {
   CALL_CONSUMER_OVERSIZED_PAYLOAD_PLACEHOLDER,
-  CALL_CONSUMER_REDACTION_MARKER,
   CALL_CONSUMER_STRING_TRUNCATION_PLACEHOLDER,
   CALL_HOOKS_MAX_PUBLIC_PAYLOAD_BYTES,
   CALL_HOOKS_MAX_PUBLIC_STRING_BYTES,
@@ -88,7 +88,7 @@ describe('consumer payload bounds', () => {
     expect(result.redacted).toBe(true);
     expect(serialized).not.toContain(anthropicKey);
     expect(serialized).not.toContain(githubToken);
-    expect(serialized).toContain(CALL_CONSUMER_REDACTION_MARKER);
+    expect(serialized).toContain(DEFAULT_REDACTION_MARKER);
   });
 
   it('bounds oversized strings with a stable truncation placeholder', () => {
@@ -158,7 +158,7 @@ describe('consumer payload bounds', () => {
     expect(result.redacted).toBe(true);
     expect(result.truncated).toBe(true);
     expect(text).not.toContain(secret);
-    expect(text).toContain(`sk-ant-${CALL_CONSUMER_REDACTION_MARKER}`);
+    expect(text).toContain(`sk-ant-${DEFAULT_REDACTION_MARKER}`);
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(96);
   });
 
@@ -170,7 +170,7 @@ describe('consumer payload bounds', () => {
     const payload = expectRecord(result.payload);
 
     expect(result.redacted).toBe(true);
-    expect(payload.text).toBe(`key=sk-${CALL_CONSUMER_REDACTION_MARKER}`);
+    expect(payload.text).toBe(`key=sk-${DEFAULT_REDACTION_MARKER}`);
   });
 
   it('keeps line breaks and tabs of a public string, a CRLF as a plain line break', () => {

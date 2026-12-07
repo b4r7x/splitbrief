@@ -3,7 +3,8 @@ import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { createInitialState } from '../../../core/state/machine.js';
 import { killProcessScope } from '../../../lib/process/registry.js';
 import { warnError } from '../../../lib/warn.js';
-import { toErrorMessage } from '../../../utils/format/errors.js';
+import { publishTerminalDiagnostic } from '../../../utils/display-text/diagnostic.js';
+import { errorText } from '../../../utils/format/errors.js';
 import { assertNever } from '../../../utils/type-guards.js';
 import { createSteeringPort } from '../../calls/steering.js';
 import { retentionError } from '../isolation/retention.js';
@@ -40,7 +41,7 @@ export async function runBody(
     await killProcessScope(run.processScope);
     if (!run.opts.signal?.aborted || retentionError.isFailed(err)) {
       const bus = tracker.bus;
-      const message = toErrorMessage(err);
+      const message = publishTerminalDiagnostic(errorText(err));
       if (bus && tracker.state) {
         publishError({ bus, phase: tracker.state.phase, message });
       } else {
@@ -186,6 +187,7 @@ async function initializeRun(
 
   installQueueHandler({
     processScope: run.processScope,
+    continueMode: wctx.continueMode,
     projectDir: ref.projectDir,
     sessionId: ref.sessionId,
     sinks: wctx.sinks,

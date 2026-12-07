@@ -109,6 +109,27 @@ it('clears the previous model when another call starts on the same seat', () => 
   ).toBe('claude-sonnet-5-5');
 });
 
+describe('an unanswered consult', () => {
+  const started = { type: 'consult_started', ts: 1_000, phase: 'escalating', taskId: 'T001' };
+
+  it.each([
+    at('consult_answered', 2_000),
+    at('turn_interrupted', 2_000),
+    at('recovery_prompted', 2_000),
+    { type: 'run_failed', ts: 2_000, message: 'Planner stopped' },
+    at('workflow_cancelled', 2_000),
+    { type: 'replay_complete', ts: 2_000, processWentAway: true },
+    at('workflow_started', 2_000),
+    taskStarted(2_000),
+  ])('ends the wait on $type and accepts the next consult', (end) => {
+    const waiting = fold([started]);
+    expect(waiting.awaitsConsult).toBe(true);
+    const done = reduceRunView(waiting, end);
+    expect(done.awaitsConsult).toBe(false);
+    expect(reduceRunView(done, { ...started, ts: 3_000 }).awaitsConsult).toBe(true);
+  });
+});
+
 describe('reduceRunView seat wait', () => {
   it('sets a live wait from a start that carries the saved wait', () => {
     expect(fold([started({ wait: SAVED })]).seatWait).toEqual({

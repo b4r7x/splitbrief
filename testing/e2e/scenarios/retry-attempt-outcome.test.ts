@@ -1,10 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { TEST_WORKFLOW_SINKS } from '#testing/helpers/orchestrator-context.js';
 import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
 import { useTrustHome } from '#testing/helpers/trust-home.js';
 import { stripAnsiStyles } from '#testing/helpers/ansi.js';
+import { flushEffects, renderFeature } from '#testing/helpers/ink.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { waitPastGrace } from '#testing/helpers/typeahead-grace.js';
@@ -12,6 +14,7 @@ import { cannotConsult, guidanceConsult } from '#testing/helpers/typed-planner.j
 import { CONFIRM_PHRASE } from '../../../src/core/approval/types.js';
 import { plainUserMessage } from '../../../src/core/types/user-input.js';
 import { createEventBus } from '../../../src/engine/events/bus.js';
+import { readRunEvents } from '../../../src/engine/events/replay.js';
 import { enqueueUserMessage } from '../../../src/engine/orchestrator/queue/enqueue.js';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
@@ -22,7 +25,12 @@ import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { WORKFLOW_CANCEL_REASON_USER } from '../../../src/engine/events/workflow-cancel.js';
 import { runWorkflow } from '../../../src/engine/orchestrator/run/workflow.js';
 import { prepareExecution } from '../../../src/engine/runners/prepare-execution/prepare.js';
+import { BuildProgressBlock } from '../../../src/features/workflow/components/build-progress.js';
+import { InputFooter } from '../../../src/features/workflow/components/input-footer.js';
 import { configStore } from '../../../src/stores/project/config.js';
+import { addEvent } from '../../../src/stores/workflow/actions/event.js';
+import { loadEvents } from '../../../src/stores/workflow/actions/load.js';
+import { resetWorkflow } from '../../../src/stores/workflow/actions/reset.js';
 import { mountRunScreen, openHaltedRun, settleOpenedRuns } from '../helpers/halted-run-screen.js';
 import {
   cli,
@@ -266,9 +274,11 @@ it('Continue after cancelled confirmation re-enters the same brief', async () =>
       expect(frame).not.toContain('Resuming T001');
     });
     const continued = stripAnsiStyles(screen.lastFrame());
+    const lines = continued.split('\n').filter((line) => line.trim().length > 0);
     expect(continued).not.toContain('Waiting for the consult answer');
-    expect(continued).toContain('Between calls');
-    expect(continued).toContain('Implementing…');
+    expect(continued).not.toContain('Implementing…');
+    expect(lines.slice(0, 4).join('\n')).toContain('Between calls');
+    expect(lines.at(-1)).toContain('Between calls');
     expect(continued).toContain('Message BUILD on T001');
   } finally {
     screen.unmount();
@@ -335,6 +345,42 @@ it('Continue after cancelled confirmation re-enters the same brief', async () =>
       reason: 'reviewed on Continue',
     }),
   );
+
+  const { events } = await readRunEvents({ projectDir, sessionId });
+  const resumedIndex = events.findIndex((event) => event.type === 'workflow_resumed');
+  expect(resumedIndex).toBeGreaterThan(-1);
+  const resumedCallIndex = events.findIndex(
+    (event, index) =>
+      index > resumedIndex && event.type === 'runner_call_started' && event.role === 'implementer',
+  );
+  expect(resumedCallIndex).toBeGreaterThan(resumedIndex);
+  resetWorkflow();
+  configStore.load(projectDir);
+  const footer = renderFeature(createElement(InputFooter, { width: 100, buildBlockShown: true }));
+  const build = renderFeature(createElement(BuildProgressBlock, { cols: 100 }));
+  try {
+    for (const event of events.slice(0, resumedIndex + 1)) addEvent(event);
+    await flushEffects();
+    expect.soft(stripAnsiStyles(build.lastFrame())).toContain('Between calls');
+    expect.soft(stripAnsiStyles(footer.lastFrame())).toContain('Between calls');
+    expect.soft(stripAnsiStyles(footer.lastFrame())).not.toContain('Implementing…');
+
+    loadEvents(events.slice(0, resumedIndex + 1));
+    await flushEffects();
+    expect.soft(stripAnsiStyles(build.lastFrame())).toContain('Between calls');
+    expect.soft(stripAnsiStyles(footer.lastFrame())).toContain('Between calls');
+    expect.soft(stripAnsiStyles(footer.lastFrame())).not.toContain('Implementing…');
+
+    for (const event of events.slice(resumedIndex + 1, resumedCallIndex + 1)) addEvent(event);
+    await flushEffects();
+    expect.soft(stripAnsiStyles(build.lastFrame())).toContain('working on T001');
+    expect.soft(stripAnsiStyles(footer.lastFrame())).toContain('Implementing…');
+  } finally {
+    build.unmount();
+    footer.unmount();
+    resetWorkflow();
+    configStore.reset();
+  }
 });
 
 it.each(['interactive', 'headless'] as const)(

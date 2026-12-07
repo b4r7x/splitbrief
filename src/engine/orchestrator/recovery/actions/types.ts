@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../../../core/recovery/resume-command.js';
 import type { OrchestratorCallbacks } from '../../types.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { RecoveryAction } from '../../../../core/schemas/enums.js';
@@ -51,9 +52,7 @@ export type ApplyRecoveryActionResult =
 
 export type ApplyRecoveryActionBlocked = Extract<ApplyRecoveryActionResult, { ok: false }>;
 
-export interface ApplyRecoveryActionOptions {
-  projectDir: string;
-  sessionId: string;
+export interface ApplyRecoveryActionOptions extends RunCommandRef {
   state: WorkflowState;
   action: RecoveryAction;
   bus: EventBus;

@@ -1,3 +1,4 @@
+import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
 import chalk from 'chalk';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -48,9 +49,7 @@ it('a plain start prints how to continue after a long sign-in diagnostic', async
     expect(halt.split('\n').slice(1, 4)).toEqual([
       expect.stringMatching(/^Custom Shell reported: HTTP 401 Unauthorized.*…$/),
       'Recommended: retry-same-worker',
-      expect.stringMatching(
-        /^Continue with: splitbrief continue \S+ --action retry \[--plain\|--json\]$/,
-      ),
+      `Continue with: splitbrief continue ${readActive(fixture.projectDir)} --project ${fixture.projectDir} --action retry --plain`,
     ]);
   } finally {
     cleanupTempDir(fixture.tmpDir);

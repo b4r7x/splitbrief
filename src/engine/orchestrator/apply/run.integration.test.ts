@@ -1620,6 +1620,7 @@ describe('runApply integration review', () => {
       ).toEqual({
         kind: 'ready-to-apply',
         override: true,
+        acceptedBy: 'user',
       });
 
       const asking = runApply({ wctx: { ...ref, bus }, state: accepted.state, reviewNone: false });

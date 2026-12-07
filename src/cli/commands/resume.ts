@@ -6,7 +6,7 @@ import { cliError } from '../errors.js';
 import { checkSessionLiveness } from '../../core/sessions/lock/file.js';
 import { resolveTargetRun } from '../sessions/resolve.js';
 import { resolveRunConfig } from '../build-overrides.js';
-import { emitRecoveryAndFailIfPending, recordWriterFor } from '../headless/outcome.js';
+import { emitRecoveryAndFailIfPending } from '../headless/outcome.js';
 import { withJsonInvocation } from '../headless/invocation.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
 import { openRunViewer, resumeSavedSession } from './continue/resume.js';
@@ -70,9 +70,9 @@ async function resumeResolvedRun(
   if (opts.json === true || opts.plain === true) {
     emitRecoveryAndFailIfPending({
       state: hydrated.state,
-      sessionId,
+      ...record.ref,
       reviewNone: resolveReviewCadence(resolveRunConfig({ projectDir, opts }).config) === 'none',
-      writeRecord: recordWriterFor(opts.plain === true),
+      plain: opts.plain === true,
     });
   }
 

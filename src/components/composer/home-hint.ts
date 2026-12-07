@@ -3,6 +3,7 @@ import { fitKeyLegend, legendSegments, type LegendSegment } from '../key-legend.
 import { preparationNotice, type PreparationProblem } from '../preparation-problem.js';
 import type { FeedbackDetails } from '../../hooks/use-feedback-details-key.js';
 import type { FeedbackState } from '../../stores/ui/feedback.js';
+import { fieldPublication } from '../../utils/display-text/publication.js';
 import { sanitizeTerminalDisplayText } from '../../utils/display-text/sanitize.js';
 import { formatAttachmentFailure } from '../../core/attachments/failure.js';
 import type { DraftSubmission } from '../../core/composer/submission.js';
@@ -71,13 +72,11 @@ export function layoutHomeNotice(
 ): { layout: NoticeLayout; details: FeedbackDetails | null } | null {
   const preparation = feedback.message === null && problem !== null;
   const notice =
-    feedback.message !== null
-      ? { message: feedback.message, severity: feedback.severity }
-      : problem !== null
-        ? preparationNotice(problem)
-        : standing;
-  if (notice === undefined) return null;
-  const message = sanitizeTerminalDisplayText(notice.message, { preserveLineBreaks: true });
+    feedback.message !== null ? feedback : problem !== null ? preparationNotice(problem) : standing;
+  if (notice === undefined || notice.message === null) return null;
+  const message = sanitizeTerminalDisplayText(fieldPublication(notice, 'message', notice.message), {
+    preserveLineBreaks: true,
+  });
   const fitted = structureKnownFeedbackMessage(message);
   // A known message shortens its title to keep its remedy; any other message marks the rows it hides.
   const layout = layoutNotice(fitted, notice.severity, {

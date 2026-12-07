@@ -171,6 +171,7 @@ describe('e2e: the review tool refuses its input as too long', () => {
     expect(deriveRunStatus({ reviewNone: false, state: ready, liveness: 'not-alive' })).toEqual({
       kind: 'ready-to-apply',
       override: true,
+      acceptedBy: 'user',
     });
     expect(ready.acceptedAsIs?.findings).toEqual([issue?.message]);
     expect(ready.acceptedAsIs?.note).toBe('Fixtures too big.');

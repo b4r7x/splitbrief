@@ -16,6 +16,7 @@ import { taskId } from '../../../core/schemas/task.js';
 
 const base = {
   briefCut: false,
+  awaitsConsult: false,
   status: 'running' as const,
   cancelled: false,
   startedAt: 1000,
@@ -51,6 +52,7 @@ function liveStatusAt(now: number) {
     startedAt: lifecycle.startedAt,
     phase: view.phase,
     briefCut: view.briefCut,
+    awaitsConsult: view.awaitsConsult,
     phaseFirstSeen: view.phaseFirstSeen,
     resumedAt: lifecycle.resumedAt ?? null,
     activeOperation: operations.active,
@@ -341,7 +343,7 @@ describe('deriveLiveStatus', () => {
                       ? 'Planning…'
                       : phase === 'validating-task'
                         ? 'Validating…'
-                        : 'Waiting for the consult answer',
+                        : 'Between calls',
                 tone,
               },
             ],
@@ -976,4 +978,41 @@ it('keeps the task REVIEW clock ahead of the active brief clock', () => {
   });
   expect(status?.parts[0]).toEqual({ text: 'Review', tone: 'reviewer' });
   resetWorkflow();
+});
+
+it.each(['escalating', 'validating-task', 'implementing'] as const)(
+  'shows Between calls before the resumed BUILD call starts after a cut in %s, then Implementing… once it starts',
+  (phase) => {
+    const beforeCall = deriveLiveStatus({
+      ...base,
+      phase,
+      briefCut: true,
+      activeOperation: null,
+    });
+    expect(beforeCall?.parts).toEqual([{ text: 'Between calls', tone: 'textDim' }]);
+
+    resetWorkflow();
+    try {
+      addEvent(makeRunnerCallStarted({ phase, role: 'implementer', ts: 60_000 }));
+      const started = deriveLiveStatus({
+        ...base,
+        phase,
+        briefCut: false,
+        activeOperation: operationsStore.get().active,
+      });
+      expect(started?.parts).toEqual([{ text: 'Implementing…', tone: 'implementer' }]);
+    } finally {
+      resetWorkflow();
+    }
+  },
+);
+
+it('keeps the Plan verb when briefCut is set outside the Build stage', () => {
+  const status = deriveLiveStatus({
+    ...base,
+    phase: 'planning',
+    briefCut: true,
+    activeOperation: null,
+  });
+  expect(status?.parts).toEqual([{ text: 'Planning…', tone: 'planner' }]);
 });

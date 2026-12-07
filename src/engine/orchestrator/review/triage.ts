@@ -116,6 +116,12 @@ export function applyTriage(
 ): Readonly<{ state: WorkflowState; tasks: Task[] }> {
   if (result.fixTasks.length === 0) return { state, tasks: [] };
   const cycle = fixCyclesOf(state).used + 1;
+  // A stop can fall between inserting the briefs and starting their cycle.
+  const inserted = state.tasks.filter((task) => task.fix?.cycle === cycle);
+  if (inserted.length > 0) {
+    writeTasksArtifact(ctx, state.tasks, ctx.metadata);
+    return { state, tasks: inserted };
+  }
   const fixBatch = batch ?? maxPlanBatch(state.tasks) + cycle;
   const converted = insertTasks(result.fixTasks, state.tasks, (spec) => {
     const task = taskFromSpec(spec, ctx.workspaceDir);

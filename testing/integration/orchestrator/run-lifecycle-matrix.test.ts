@@ -78,7 +78,7 @@ function seen(ref: Ref): Seen {
   const state = restart(ref);
   let cli = 'resumable';
   try {
-    assertResumableState(state, ref.sessionId);
+    assertResumableState(state, ref, '--json');
   } catch (err) {
     cli = err instanceof Error ? err.message : String(err);
   }
@@ -141,11 +141,11 @@ async function runUntil(stopBeforeReview: boolean): Promise<Ref> {
   return ref;
 }
 
-const READY = {
+const ready = (projectDir: string) => ({
   engine: { kind: 'ready-to-apply', override: false },
-  cli: 'Run sess-lifecycle is ready to apply.\nApply with: splitbrief continue sess-lifecycle --action apply\nDiscard with: splitbrief continue sess-lifecycle --action discard',
+  cli: `Run sess-lifecycle is ready to apply.\nApply with: splitbrief continue sess-lifecycle --project ${projectDir} --action apply --json\nDiscard with: splitbrief continue sess-lifecycle --project ${projectDir} --action discard --json`,
   home: { status: 'open', apply: 'ready', stop: undefined },
-};
+});
 
 function closed(as: 'applied' | 'discarded' | 'ended', home: Seen['home']): Seen {
   return {
@@ -168,7 +168,7 @@ function runPatch(ref: Ref): string {
 describe('run lifecycle matrix', () => {
   it('pass review → ready to apply; Apply → closed applied, the checkout gets the run', async () => {
     const ref = await runUntil(false);
-    expect(seen(ref)).toEqual(READY);
+    expect(seen(ref)).toEqual(ready(ref.projectDir));
     expectSameStatus(ref);
 
     const result = await runApply({
@@ -193,7 +193,7 @@ describe('run lifecycle matrix', () => {
     const workspace = restart(ref).workspace;
     if (workspace === undefined) throw new Error('the run recorded no workspace');
     expect(workspace.kind).toBe('worktree');
-    expect(seen(ref)).toEqual(READY);
+    expect(seen(ref)).toEqual(ready(ref.projectDir));
 
     await closeRunIfOpen(ref, restart(ref), 'discarded');
 
@@ -208,7 +208,7 @@ describe('run lifecycle matrix', () => {
 
   it('ready → End run: a ready run closes discarded with run.patch', async () => {
     const ref = await runUntil(false);
-    expect(seen(ref)).toEqual(READY);
+    expect(seen(ref)).toEqual(ready(ref.projectDir));
 
     await closeRunIfOpen(ref, restart(ref));
 

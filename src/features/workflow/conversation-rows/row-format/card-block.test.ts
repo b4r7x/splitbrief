@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
+import { movedProjectMessage } from '../../../../core/sessions/moved-project.js';
+import { publication, publishedPath } from '../../../../utils/display-text/publication.js';
+import { DEFAULT_REDACTION_MARKER } from '../../../../utils/redact/secrets.js';
+import { calloutRowsBlock } from '../blocks/callout.js';
 import { rowLeadingCells, wrapWidthFor } from './markers.js';
 import { prepareCardRows } from './card-block.js';
 
@@ -9,6 +13,100 @@ function rowsOf(input: Parameters<typeof prepareCardRows>[0]) {
 }
 
 describe('prepareCardRows', () => {
+  it('keeps a wrapped project separator in an Error callout and drops a wrapped prose separator', () => {
+    const lead = 'This run started in /Users/example/Reports';
+    const path = '/Users/example/Reports · Europe/sk-learn-classification-examples';
+    const value = publication(
+      movedProjectMessage(path),
+      `
+Bearer mF_9.B5f-4.1JqM
+${lead} · prose`,
+    );
+    for (const width of [46, 47]) {
+      const callout = calloutRowsBlock({
+        keyPrefix: `error-${width}`,
+        label: 'Error',
+        severity: 'error',
+        width,
+        value,
+      });
+      const lines = callout
+        ?.createRows(1, callout.rowCount)
+        .map((row) => row.segments.map((segment) => segment.text).join(''));
+      expect(lines).toBeDefined();
+      const joined = (lines ?? []).join(' ');
+      expect(joined).toContain(path);
+      if (width === 46) {
+        expect(lines).toContain('· Europe/sk-learn-classification-examples.');
+      }
+      expect(lines).toContain(lead);
+      expect(lines).toContain('prose');
+      expect(lines?.every((line) => !line.endsWith('Reports ·') || width === 47)).toBe(true);
+      const proseIndex = lines?.indexOf('prose') ?? -1;
+      expect(lines?.[proseIndex - 1]).toBe(lead);
+      expect(lines).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+    }
+
+    const wide = calloutRowsBlock({
+      keyPrefix: 'error-wide',
+      label: 'Error',
+      severity: 'error',
+      width: 1200,
+      value,
+    });
+    const wideLines = wide
+      ?.createRows(1, wide.rowCount)
+      .map((row) => row.segments.map((segment) => segment.text).join(''));
+    expect(wideLines?.[0]).toContain(path);
+    expect(wideLines).toContain(`${lead} · prose`);
+    expect(wideLines).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+  });
+
+  it('keeps the combining-accent spelling of a moved project path in an Error callout while masking prose', () => {
+    const path = '/Users/example/Cafe\u0301/Bearer Foundation';
+    const message = movedProjectMessage(path);
+    const value = publication(message, '\nBearer mF_9.B5f-4.1JqM');
+    for (const width of [1200, 36]) {
+      const callout = calloutRowsBlock({
+        keyPrefix: `error-nfd-${width}`,
+        label: 'Error',
+        severity: 'error',
+        width,
+        value,
+      });
+      const lines =
+        callout
+          ?.createRows(1, callout.rowCount)
+          .map((row) => row.segments.map((segment) => segment.text).join('')) ?? [];
+      const joined = lines.reduce(
+        (acc, line) => (acc === '' ? line : acc + (acc.endsWith('/') ? '' : ' ') + line),
+        '',
+      );
+      expect(joined).toContain(String(message));
+      expect(joined).not.toContain('Caf\u00e9');
+      expect(lines).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+    }
+  });
+
+  it('preserves a detached supplementary selector and the protected path after it', () => {
+    const word = 'sk-learn-classification-examples';
+    const mark = '\u{E0100}';
+    const directory = `/${'a'.repeat(word.length - 1)}`;
+    const callout = calloutRowsBlock({
+      keyPrefix: 'error',
+      label: 'Error',
+      severity: 'error',
+      width: word.length + rowLeadingCells('callout-body'),
+      value: publication(publishedPath(`${directory} ${mark} ${word}`), '\nBearer mF_9.B5f-4.1JqM'),
+    });
+
+    expect(callout?.createRows(1, callout.rowCount).map((row) => row.segments[0]?.text)).toEqual([
+      directory,
+      mark + word,
+      `Bearer ${DEFAULT_REDACTION_MARKER}`,
+    ]);
+  });
+
   it('carries an href on a body segment through to the row', () => {
     const rows = rowsOf({
       keyPrefix: 'card',
@@ -193,6 +291,13 @@ describe('prepareCardRows wraps on whole words', () => {
 
     expect(lines).toEqual(['wait 👩‍💻 for', 'the ⚠️ reset', '🇵🇱 then switch']);
     for (const line of lines) expect(getTerminalCellWidth(line)).toBeLessThanOrEqual(14);
+  });
+
+  it('keeps a detached accent in plain text when wrapping drops the following space', () => {
+    expect(bodyTexts('aaaaaaa \u0301 bbbbbbb', 7 + rowLeadingCells('card-body'))).toEqual([
+      'aaaaaaa',
+      '\u0301bbbbbbb',
+    ]);
   });
 
   it('measures a zero-width space the way the row paints it', () => {

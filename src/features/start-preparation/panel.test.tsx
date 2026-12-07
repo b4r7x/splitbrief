@@ -339,7 +339,7 @@ describe('StartPreparationPanel', () => {
       id: 'runners.preparation.planner',
       severity: 'blocker',
       summary: 'PLAN could not start.',
-      fix: 'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.',
+      fix: 'Use a system-installed command, or grant permission when you continue. General syntax: `splitbrief continue --allow-repo-runners`.',
     };
     const ui = renderPanel({ state: { kind: 'blocked', report: report([blocker]) } }, viewport);
 
@@ -353,7 +353,7 @@ describe('StartPreparationPanel', () => {
       id: 'runners.preparation.planner',
       severity: 'blocker',
       summary: 'PLAN could not start.',
-      fix: 'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.',
+      fix: 'Use a system-installed command, or grant permission when you continue. General syntax: `splitbrief continue --allow-repo-runners`.',
     };
     const ui = renderPanel(
       { state: { kind: 'blocked', report: report([blocker]) } },

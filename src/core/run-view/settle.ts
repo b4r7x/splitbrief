@@ -53,6 +53,7 @@ export function settleReviewNone(
   return {
     ...view,
     halt: settleHalt(state, reviewNone),
+    workspaceKind: state.workspace?.kind,
     reviewNone,
     afterLastBrief: afterLastBrief(state, reviewNone, 0),
     messageReader: messageReader(state, reviewNone),

@@ -1,6 +1,10 @@
 import type { EngineEvent, EngineEventOf } from '../../../engine/events/types.js';
 import { isRunAccountingEvent } from '../../../core/phases/of-event.js';
-import { sanitizeTerminalDiagnosticText } from '../../../utils/display-text/diagnostic.js';
+import {
+  publishTerminalDiagnostic,
+  sanitizeTerminalDiagnosticText,
+} from '../../../utils/display-text/diagnostic.js';
+import { fieldPublication, publicationRecord } from '../../../utils/display-text/publication.js';
 import { sanitizeTerminalDisplayText } from '../../../utils/display-text/sanitize.js';
 
 export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | null {
@@ -65,8 +69,10 @@ export function projectEventForTuiEventLog(event: EngineEvent): EngineEvent | nu
         }),
         message: sanitizeTerminalDiagnosticText(event.message, { preserveLineBreaks: true }),
       };
-    case 'error':
-      return { ...event, message: sanitizeTerminalDiagnosticText(event.message) };
+    case 'error': {
+      const message = publishTerminalDiagnostic(fieldPublication(event, 'message', event.message));
+      return publicationRecord({ ...event, message });
+    }
     case 'replay_started':
     case 'replay_complete':
       return event;

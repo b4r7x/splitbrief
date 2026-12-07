@@ -1,3 +1,4 @@
+import type { RunCommandRef } from '../../../core/recovery/resume-command.js';
 import type { CLIOverrides } from '../../../core/config/runtime/overrides/schema.js';
 import type { Config } from '../../../core/schemas/config.js';
 import type { SeatSwapCandidate } from '../../../core/schemas/recovery/schemas.js';
@@ -24,21 +25,21 @@ export type SeatSwapOutcome = Readonly<{
   state: WorkflowState;
 }>;
 
-export type ApplyOfferedSeatSwapInput = Readonly<{
-  choice: SeatSwapChoice | undefined;
-  projectDir: string;
-  sessionId: string;
-  bus: EventBus;
-  config: Config;
-  configOverrides?: CLIOverrides | undefined;
-  prepared: PreparedExecution;
-  savedState: WorkflowState | undefined;
-  signal?: AbortSignal | undefined;
-  /** Called once the swap is admitted, with the preparation the seats are now built from. */
-  onSeatSwapped?: ((prepared: PreparedExecution) => void) | undefined;
-  /** The preparation call; the run loop passes its own, so a swap prepares the way every re-entry does. */
-  prepare?: typeof prepareExecution | undefined;
-}>;
+export type ApplyOfferedSeatSwapInput = Readonly<
+  RunCommandRef & {
+    choice: SeatSwapChoice | undefined;
+    bus: EventBus;
+    config: Config;
+    configOverrides?: CLIOverrides | undefined;
+    prepared: PreparedExecution;
+    savedState: WorkflowState | undefined;
+    signal?: AbortSignal | undefined;
+    /** Called once the swap is admitted, with the preparation the seats are now built from. */
+    onSeatSwapped?: ((prepared: PreparedExecution) => void) | undefined;
+    /** The preparation call; the run loop passes its own, so a swap prepares the way every re-entry does. */
+    prepare?: typeof prepareExecution | undefined;
+  }
+>;
 
 /**
  * A quota halt offered other tools and the operator took one: prepare this same
@@ -68,6 +69,7 @@ export async function applyOfferedSeatSwap(
   if (savedState?.pendingRecovery?.switchSeat === undefined) return undefined;
 
   const result = await switchSeatAndPrepareResume({
+    continueMode: input.continueMode,
     projectDir: input.projectDir,
     sessionId: input.sessionId,
     state: savedState,

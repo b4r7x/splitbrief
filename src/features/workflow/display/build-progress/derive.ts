@@ -19,12 +19,12 @@ import { assertNever } from '../../../../utils/type-guards.js';
 import { separatedSpans } from '../../conversation-rows/row-format/text.js';
 import { stallRunnerHint } from '../live-activity.js';
 import {
-  awaitsConsult,
+  BETWEEN_CALLS,
+  betweenCallsLabel,
   reviewActivityParts,
   reviewActivitySpans,
   suiteStatusParts,
   suiteStageParts,
-  WAITING_FOR_CONSULT,
 } from '../phase-verb.js';
 import { formatRecordedSeatIdentity } from '../recorded-seat-identity.js';
 import { runnerActivityLedgerItem } from '../runner-activity/ledger-item.js';
@@ -73,7 +73,7 @@ function activityLine(
   if (operation === null) {
     return activityResult([
       {
-        text: awaitsConsult(input.runView, operation) ? WAITING_FOR_CONSULT : 'Between calls',
+        text: betweenCallsLabel(input.runView, operation) ?? BETWEEN_CALLS,
         tone: 'textDim',
       },
     ]);

@@ -12,6 +12,8 @@ export type RecoveryActionOption = Readonly<{
     | 'retry-same-worker'
     | 'restore-backup'
     | 'switch-seat'
+    | 'fix-once'
+    | 'keep-fixing'
     | 'accept-as-is'
     | 'end-run'
   >;
@@ -35,7 +37,8 @@ export function parseContinueActionOption(value: string): ContinueActionOption {
   if (spec === 'skip') return { action: 'skip-current-task' };
   if (spec === 'retry') return { action: 'retry-same-worker' };
   if (spec === 'restore') return { action: 'restore-backup' };
-  if (spec === 'accept-as-is') return { action: 'accept-as-is' };
+  if (spec === 'fix-once' || spec === 'keep-fixing' || spec === 'accept-as-is')
+    return { action: spec };
   if (spec === 'end-run') return { action: 'end-run' };
   if (spec === 'apply') return { action: 'apply' };
   if (spec === 'apply-as-is') return { action: 'apply-as-is' };
@@ -55,7 +58,7 @@ export function parseContinueActionOption(value: string): ContinueActionOption {
     };
   }
   throw cliError(
-    `'${value}' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], accept-as-is, end-run, apply, apply-as-is, or discard.`,
+    `'${value}' is not a continue action. Use skip, retry, restore, switch-seat:<tool>[:<model>][@<effort>], fix-once, keep-fixing, accept-as-is, end-run, apply, apply-as-is, or discard.`,
     2,
   );
 }

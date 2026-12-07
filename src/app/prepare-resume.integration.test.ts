@@ -99,7 +99,7 @@ it('keeps a run this process did not admit outside the grant another run in the 
   for (const check of blockers) {
     expect(check.details).toEqual(['Configured command is outside the current trust policy.']);
     expect(check.fix).toBe(
-      'Use a system-installed command, or continue the run from the command line with `splitbrief continue --allow-repo-runners`.',
+      'Use a system-installed command, or grant permission when you continue. General syntax: `splitbrief continue --allow-repo-runners`.',
     );
   }
 });

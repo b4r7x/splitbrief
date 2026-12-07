@@ -14,6 +14,9 @@ import { resetAllStores } from '#testing/helpers/stores.js';
 import { collectClickableZones } from '#testing/helpers/mouse-zones.js';
 import { wireAppMouse } from '../../../app/mouse.js';
 import { _resetMouseZones, hitTopmostZone } from '../../../lib/terminal/mouse-zones.js';
+import { continueRunCommand } from '../../../core/recovery/resume-command.js';
+import { publicationRecord, publication } from '../../../utils/display-text/publication.js';
+import { DEFAULT_REDACTION_MARKER } from '../../../utils/redact/secrets.js';
 import { overlayStore } from '../../../stores/ui/overlay.js';
 import { glyph } from '../../../lib/glyphs.js';
 import { overlayWidth } from '../../../core/navigation/overlay-rect.js';
@@ -56,7 +59,9 @@ function press(ui: RenderFeatureResult, steps: InputStep[]) {
   return deliverSteps(ui, VIEWPORT, steps, 'steady');
 }
 
-const picker = (preview: Parameters<typeof TwoColumnPicker<Tool, Model>>[0]['preview']) => (
+type PickerProps = Parameters<typeof TwoColumnPicker<Tool, Model>>[0];
+
+const picker = (preview: PickerProps['preview'], notice?: PickerProps['notice']) => (
   <TwoColumnPicker<Tool, Model>
     title="Picker"
     leftProps={{
@@ -71,6 +76,7 @@ const picker = (preview: Parameters<typeof TwoColumnPicker<Tool, Model>>[0]['pre
       rowModel: (model) => ({ name: model.displayName }),
     }}
     preview={preview}
+    notice={notice}
     onConfirm={() => {}}
     onCancel={() => {}}
     onRefresh={() => {}}
@@ -292,6 +298,30 @@ describe('TwoColumnPicker', () => {
       expect(row.trim()).toBe(`▌ ${glyph('statusWarning')} ${message} ▐`);
       expect(lines.join('\n').split(message)).toHaveLength(2);
       expect(lines).toHaveLength(rows);
+    } finally {
+      ui.unmount();
+    }
+  });
+
+  it('preserves the recovery command and masks ordinary credentials in the picker notice', async () => {
+    const command = continueRunCommand({
+      sessionId: 'run',
+      projectDir: '/tmp/sk-learn-classification-examples',
+    });
+    const notice = publicationRecord({
+      message: publication(command, ' · Bearer mF_9.B5f-4.1JqM'),
+      severity: 'error',
+    });
+    const viewport = { cols: 160, rows: 24 };
+    terminalSizeStore.__testReset({ ...viewport, isSmall: false });
+    const ui = renderFeature(picker(undefined, notice), viewport);
+    try {
+      await flushEffects();
+      expect(ui.lastFrame()).toContain(`${command} · Bearer ${DEFAULT_REDACTION_MARKER}`);
+      ui.rerender(picker(undefined, { ...notice }));
+      await flushEffects();
+      expect(ui.lastFrame()).not.toContain(String(command));
+      expect(ui.lastFrame()).not.toContain('mF_9.B5f-4.1JqM');
     } finally {
       ui.unmount();
     }

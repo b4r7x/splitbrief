@@ -474,6 +474,27 @@ describe('walkTranscript', () => {
     ]);
   });
 
+  it('hides a moved-project recovery_action_failed and its selection by code even when the message was masked', () => {
+    const refused: EngineEventOf<'recovery_action_failed'> = {
+      type: 'recovery_action_failed',
+      ts: 2_100,
+      phase: 'implementing',
+      issueId: prompted.issueId,
+      reason: prompted.reason,
+      action: 'skip-current-task',
+      code: 'isolation-project-moved',
+      message:
+        'This run started in /tmp/Bearer ***REDACTED*** Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.',
+    };
+    const steps = [
+      ...walkTranscript(
+        groupEventsIntoSections([prompted, { ...selected, action: 'skip-current-task' }, refused]),
+      ),
+    ];
+
+    expect(steps.filter((step) => step.kind === 'event').map((step) => step.event)).toEqual([]);
+  });
+
   it('keeps one Recovery fold for each choice that resets or skips the last brief', () => {
     const halt = (ts: number): EngineEvent => ({
       type: 'error',

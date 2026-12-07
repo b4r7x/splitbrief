@@ -76,6 +76,9 @@ export async function applyRecoveryAction(
   }
 
   switch (opts.action) {
+    case 'fix-once':
+    case 'keep-fixing':
+      return applyReviewCorrectionAction(opts, issue);
     case 'revise':
       return applyReviseRecoveryAction(opts, issue);
     case 'accept-as-is':

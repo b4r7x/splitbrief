@@ -7,7 +7,7 @@ import { makeTask } from '#testing/helpers/factories/task.js';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeImplementer, makePlanner } from '#testing/helpers/orchestrator-factories.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { prependPath, trustedShimGate } from '#testing/helpers/command-shim.js';
 import { createCliImplementer } from '../../engine/implementers/cli.js';
 import { settleTrackedWorkflows } from '#testing/helpers/tracked-workflow.js';
@@ -34,7 +34,6 @@ import { reactivateExistingSession } from '../../core/sessions/active-pointer.js
 import { buildContextOverflowRecoveryIssue } from '../../engine/orchestrator/recovery/builders/context-overflow.js';
 import { buildSeatDownIssue } from '../../engine/orchestrator/recovery/builders/seat-down.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
-import { formatResumeCommand } from '../../core/recovery/resume-command.js';
 import { runHeadless, type RunHeadlessOptions } from './run.js';
 import { emitRecoveryAndFailIfPending } from './outcome.js';
 import { saveSummary } from '../../core/sessions/io.js';
@@ -199,7 +198,7 @@ describe('runHeadless — every pending recovery status fails the run', () => {
       });
       expect(error.message).toContain('Recommended: retry-same-worker');
       expect(error.message).toContain(
-        `Continue with: splitbrief continue ${sessionId} --action retry [--plain|--json]`,
+        `Continue with: splitbrief continue ${sessionId} --project ${projectDir} --action retry --json`,
       );
 
       const jsonLines = stdoutChunks
@@ -224,7 +223,7 @@ describe('runHeadless — every pending recovery status fails the run', () => {
           halt: 'seat-down',
           reason: 'context-overflow',
           status,
-          resumeCommand: formatResumeCommand(sessionId, issue, false),
+          resumeCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action retry --json`,
         }),
       );
     },
@@ -264,7 +263,7 @@ describe('runHeadless — every pending recovery status fails the run', () => {
 
     expect(error.exitCode).toBe(1);
     expect(error.message).toContain(
-      `Continue with: splitbrief continue ${sessionId} --action skip [--plain|--json]`,
+      `Continue with: splitbrief continue ${sessionId} --project ${projectDir} --action skip --json`,
     );
   });
 
@@ -338,6 +337,8 @@ describe('emitRecoveryAndFailIfPending — a usage-limit halt', () => {
     try {
       expect(() =>
         emitRecoveryAndFailIfPending({
+          projectDir: '/project',
+          plain: false,
           reviewNone: false,
           state,
           sessionId: 'sess-limit',
@@ -355,6 +356,8 @@ describe('emitRecoveryAndFailIfPending — a halt that offers Accept as is', () 
     const state = { ...createInitialState('accept me'), pendingRecovery: makeRecoveryIssue(issue) };
     try {
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'sess-accept',
@@ -379,8 +382,8 @@ describe('emitRecoveryAndFailIfPending — a halt that offers Accept as is', () 
       [
         'Needs you (review-failed): Final review failed with 1 blocking finding',
         'Recommended: revise',
-        'Continue with: splitbrief continue sess-accept, then choose Review again in the recovery panel',
-        'Accept as is: splitbrief continue sess-accept --action accept-as-is [--plain|--json]',
+        'Continue with: splitbrief continue sess-accept --project /project\nIn the terminal, choose Review again in the recovery panel.',
+        'Accept as is: splitbrief continue sess-accept --project /project --action accept-as-is --json',
       ].join('\n'),
     );
   });
@@ -398,8 +401,8 @@ describe('emitRecoveryAndFailIfPending — a halt that offers Accept as is', () 
       [
         'Seat down (review-input-too-large): The change is too large for the REVIEW seat',
         'Recommended: end-run',
-        'Continue with: splitbrief continue sess-accept --action end-run [--plain|--json]',
-        'Skip review with a note: splitbrief continue sess-accept --action accept-as-is [--plain|--json]',
+        'Continue with: splitbrief continue sess-accept --project /project --action end-run --json',
+        'Skip review with a note: splitbrief continue sess-accept --project /project --action accept-as-is --json',
       ].join('\n'),
     );
   });
@@ -435,6 +438,8 @@ describe('emitRecoveryAndFailIfPending — an answered partial Apply', () => {
       };
       expect(() =>
         emitRecoveryAndFailIfPending({
+          projectDir: '/project',
+          plain: false,
           reviewNone: false,
           state,
           sessionId: 'sess-apply',
@@ -449,6 +454,8 @@ describe('emitRecoveryAndFailIfPending — an answered partial Apply', () => {
     const writeRecord = vi.fn();
     expect(() =>
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'sess-apply',
@@ -1158,8 +1165,8 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     expect(stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('')).toContain(
       [
         `Run ${sessionId} is ready to apply.`,
-        `Apply with: splitbrief continue ${sessionId} --action apply`,
-        `Discard with: splitbrief continue ${sessionId} --action discard`,
+        `Apply with: splitbrief continue ${sessionId} --project ${projectDir} --action apply --json`,
+        `Discard with: splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
       ].join('\n'),
     );
     expect(expectResult(sessionId, 0, { kind: 'ready-to-apply', override: false })).toEqual([
@@ -1167,8 +1174,8 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
         type: 'ready_to_apply',
         sessionId,
         override: false,
-        applyCommand: `splitbrief continue ${sessionId} --action apply`,
-        discardCommand: `splitbrief continue ${sessionId} --action discard`,
+        applyCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action apply --json`,
+        discardCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
       },
     ]);
   });
@@ -1198,8 +1205,8 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
     expect(stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join('')).toContain(
       [
         `Run ${sessionId} is ready to apply.`,
-        `Apply with: splitbrief continue ${sessionId} --action apply-as-is`,
-        `Discard with: splitbrief continue ${sessionId} --action discard`,
+        `Apply with: splitbrief continue ${sessionId} --project ${projectDir} --action apply-as-is --json`,
+        `Discard with: splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
       ].join('\n'),
     );
     expect(
@@ -1214,8 +1221,8 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
         type: 'ready_to_apply',
         sessionId,
         override: true,
-        applyCommand: `splitbrief continue ${sessionId} --action apply-as-is`,
-        discardCommand: `splitbrief continue ${sessionId} --action discard`,
+        applyCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action apply-as-is --json`,
+        discardCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
       },
       {
         type: 'final_review_failed',
@@ -1227,7 +1234,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
   });
 
   it.each(['checkout', 'no-workspace'] as const)(
-    'a %s run accepted as is exits 1 and keeps its failed review',
+    'a legacy %s run accepted by the user exits successfully',
     async (kind) => {
       const { projectDir, sessionId } = seedFinishedSession(`accepted-${kind}`, {
         reviewStatus: 'failed',
@@ -1240,23 +1247,21 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
           },
         }),
       });
-      const error = await runAndCatch(projectDir, sessionId);
-      expect(error).toMatchObject({ exitCode: 1 });
-      expect(loadState({ projectDir, sessionId })?.reviewStatus).toBe('failed');
+      await runThroughStart({
+        prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
+      });
       expect(
         expectResult(
           sessionId,
-          error.exitCode,
-          { kind: 'closed', as: 'complete' },
-          { reviewStatus: 'failed' },
+          0,
+          { kind: 'closed', as: 'complete', acceptedBy: 'user' },
+          { reviewStatus: 'accepted' },
         ),
-      ).toEqual([
-        { type: 'final_review_failed', sessionId, blocking: 0, accepted: { by: 'user' } },
-      ]);
+      ).toEqual([]);
     },
   );
 
-  it('a run accepted as is with red checks names each red check in its failed review record', async () => {
+  it('a legacy workspace accepted by the user keeps the red checks and requires Apply as is', async () => {
     const redChecks = [
       { id: 'V1', command: 'npm test', lastLine: 'Error: 2 specs failed' },
       { id: 'K004', lastLine: 'src/a.ts(3,1): TS2322' },
@@ -1271,29 +1276,24 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
       },
     });
 
-    const error = await runAndCatch(projectDir, sessionId);
-
-    expect(error).toMatchObject({ exitCode: 1 });
+    await runThroughStart({
+      prepared: preparedHeadlessExecution({ projectDir, sessionId, feature: 'finish me' }),
+    });
+    expect(loadState({ projectDir, sessionId })?.acceptedAsIs?.redChecks).toEqual(redChecks);
     expect(
       expectResult(
         sessionId,
-        error.exitCode,
-        { kind: 'ready-to-apply', override: true },
-        { reviewStatus: 'failed' },
+        0,
+        { kind: 'ready-to-apply', override: true, acceptedBy: 'user' },
+        { reviewStatus: 'accepted' },
       ),
     ).toEqual([
       {
         type: 'ready_to_apply',
         sessionId,
         override: true,
-        applyCommand: `splitbrief continue ${sessionId} --action apply-as-is`,
-        discardCommand: `splitbrief continue ${sessionId} --action discard`,
-      },
-      {
-        type: 'final_review_failed',
-        sessionId,
-        blocking: 0,
-        accepted: { by: 'user', redChecks },
+        applyCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action apply-as-is --json`,
+        discardCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
       },
     ]);
   });
@@ -1335,7 +1335,7 @@ describe('runHeadless — the run\u2019s terminal outcome sets the exit code', (
 
     expect(process.exitCode).toBe(code);
     expect(stderrSpy.mock.calls.map(([chunk]: [unknown]) => String(chunk))).toEqual([
-      `Run ${sessionId} stopped. Continue with: splitbrief continue ${sessionId}\n`,
+      `Run ${sessionId} stopped. Continue with: splitbrief continue ${sessionId} --project ${projectDir} --json\n`,
     ]);
     expect(records()).toEqual([
       expect.objectContaining({ type: 'readiness_report', sessionId }),
@@ -1820,6 +1820,8 @@ describe('runHeadless — the seat-down policy and the record', () => {
 
     expect(() =>
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'sess-record',
@@ -1861,6 +1863,8 @@ describe('runHeadless — the seat-down policy and the record', () => {
 
     expect(() =>
       emitRecoveryAndFailIfPending({
+        projectDir: '/project',
+        plain: false,
         reviewNone: false,
         state,
         sessionId: 'sess-question',
@@ -1908,6 +1912,8 @@ describe('runHeadless — the seat-down policy and the record', () => {
 
       expect(() =>
         emitRecoveryAndFailIfPending({
+          projectDir: '/project',
+          plain: false,
           reviewNone: false,
           state,
           sessionId: 'sess-cannot',
@@ -2820,7 +2826,7 @@ describe('headless protected writes', () => {
     approve?: 'plan' | 'none';
     failLedger?: boolean;
   } = {}) {
-    const projectDir = createTempDir('headless-protected-write');
+    const projectDir = createTempProjectDir('headless-protected-write');
     dirs.push(projectDir);
     const sessionId = 'protected-write';
     const ref = { projectDir, sessionId };

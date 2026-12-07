@@ -4,6 +4,7 @@ import { stripRecoveryResetClause } from '../../../../core/recovery/reset-clock.
 import { arrowSep, SOFT_SEP } from '../../../../core/separators.js';
 import { stateTone } from '../../../../core/theme/state-tone.js';
 import type { EngineEventOf } from '../../../../engine/events/types.js';
+import { fieldPublication, publicationRecord } from '../../../../utils/display-text/publication.js';
 import { assertNever } from '../../../../utils/type-guards.js';
 import { COLLAPSE_HINT } from '../blocks/implementer-diff-card.js';
 import { compositeBlock, wholeSegmentsBlock } from '../blocks/compose.js';
@@ -106,7 +107,10 @@ export function recoveryActionFailedRowBlock(
         { text: ' ', tone: 'textDim' },
         { text: 'blocked', tone: stateTone('failed') },
         { text: ': ', tone: 'textDim' },
-        { text: event.message, tone: 'textDim' },
+        publicationRecord({
+          text: fieldPublication(event, 'message', event.message),
+          tone: 'textDim',
+        }),
       ],
     ],
     width,

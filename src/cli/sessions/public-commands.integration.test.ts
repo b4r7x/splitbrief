@@ -1,8 +1,14 @@
+import { publicationRecord, type Publication } from '../../utils/display-text/publication.js';
+import type { SessionRef } from '../../core/types/session-ref.js';
 import { describe, expect, it } from 'vitest';
 import { makeImplState } from '#testing/helpers/factories/workflow-state.js';
 import { makeRecoveryIssue } from '#testing/helpers/factories/recovery.js';
 import { withTempDir } from '#testing/helpers/temp-dir.js';
-import { continueRunCommand, formatResumeCommand } from '../../core/recovery/resume-command.js';
+import {
+  applyCommand,
+  continueRunCommand,
+  formatResumeCommand,
+} from '../../core/recovery/resume-command.js';
 import { generateSessionId } from '../../core/sessions/id.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
 import { sha256Hex } from '../../utils/sha256.js';
@@ -12,7 +18,6 @@ import {
 } from '../../engine/events/public-json.js';
 import { parseContinueActionOption } from '../options/continue-action.js';
 import { resolveSessionAlias } from './aliases.js';
-import { applyCommand, discardCommand } from './resolve.js';
 
 const freshId = (projectDir: string) =>
   generateSessionId({
@@ -24,16 +29,17 @@ const freshId = (projectDir: string) =>
 const secret = 'sk-abcdefghijklmnopqrst';
 
 const readyCommand = (
-  sessionId: string,
-  command: string,
+  ref: SessionRef,
+  command: Publication,
   override: boolean,
-): HeadlessJsonRecord => ({
-  type: 'ready_to_apply',
-  sessionId,
-  override,
-  applyCommand: command,
-  discardCommand: discardCommand(sessionId),
-});
+): HeadlessJsonRecord =>
+  publicationRecord({
+    type: 'ready_to_apply',
+    sessionId: ref.sessionId,
+    override,
+    applyCommand: command,
+    discardCommand: continueRunCommand(ref, 'discard', '--json'),
+  });
 
 function projectedCommand(record: HeadlessJsonRecord, key: 'apply' | 'discard' | 'resume') {
   const bounded = boundHeadlessJsonRecord(record);
@@ -47,21 +53,21 @@ function projectedCommand(record: HeadlessJsonRecord, key: 'apply' | 'discard' |
   throw new Error(`Missing public command in ${bounded.type}`);
 }
 
-function recoveryCommand(sessionId: string, suffix: '' | '--action' | '--reviewer') {
+function recoveryCommand(ref: SessionRef, suffix: '' | '--action' | '--reviewer') {
   const issue = makeRecoveryIssue({
     recommendedAction: suffix === '' ? 'decide-for-me' : 'retry-same-worker',
     ...(suffix === '--reviewer' && { facts: { reviewSeatNoImages: true } }),
   });
-  return {
+  return publicationRecord({
     type: 'recovery_required' as const,
-    sessionId,
+    sessionId: ref.sessionId,
     halt: 'needs-you' as const,
     reason: issue.reason,
     message: `Provider token ${secret}`,
     availableActions: issue.availableActions,
     recommendedAction: issue.recommendedAction,
-    resumeCommand: formatResumeCommand(sessionId, issue, false),
-  };
+    resumeCommand: formatResumeCommand(ref, issue),
+  });
 }
 
 describe('public continue commands', () => {
@@ -76,13 +82,19 @@ describe('public continue commands', () => {
       const state = makeImplState([], {
         ...(override && { acceptedAsIs: { at: '2026-11-20T00:00:00Z', findings: [] } }),
       });
-      const record = readyCommand(sessionId, applyCommand(sessionId, state), override);
+      const record = readyCommand(
+        { projectDir, sessionId },
+        applyCommand({ projectDir, sessionId }, state, '--json'),
+        override,
+      );
       const command = projectedCommand(record, action === 'discard' ? 'discard' : 'apply');
-      expect(command).toBe(`splitbrief continue run:${sha256Hex(sessionId)} --action ${action}`);
-      const [, , reference, flag, value] = command?.split(' ') ?? [];
+      expect(command).toBe(
+        `splitbrief continue run:${sha256Hex(sessionId)} --project ${projectDir} --action ${action} --json`,
+      );
+      const [, , reference, , , flag, value] = command?.split(' ') ?? [];
       expect(flag).toBe('--action');
       expect(await resolveSessionAlias(reference, projectDir)).toBe(sessionId);
-      expect(parseContinueActionOption(value ?? '')).toEqual({ action });
+      expect(parseContinueActionOption(value?.split(' ')[0] ?? '')).toEqual({ action });
     });
   });
 
@@ -94,14 +106,16 @@ describe('public continue commands', () => {
     await withTempDir('public-recovery', async (projectDir) => {
       const sessionId = '2026-09-12-support-bearer';
       ensureSessionDir(projectDir, sessionId);
-      const record = recoveryCommand(sessionId, firstFlag);
+      const record = recoveryCommand({ projectDir, sessionId }, firstFlag);
       const command = projectedCommand(record, 'resume');
       const ref = `run:${sha256Hex(sessionId)}`;
       expect(command).toBe(record.resumeCommand.replace(sessionId, ref));
+      if (firstFlag === '--reviewer')
+        expect(command).toBe(`splitbrief continue ${ref} --project ${projectDir}`);
       expect(await resolveSessionAlias(ref, projectDir)).toBe(sessionId);
-      if (firstFlag !== '') {
+      if (firstFlag === '--action') {
         const [, value] = command?.split(' --action ') ?? [];
-        expect(parseContinueActionOption(value ?? '')).toEqual({ action });
+        expect(parseContinueActionOption(value?.split(' ')[0] ?? '')).toEqual({ action });
       }
       expect(JSON.stringify(boundHeadlessJsonRecord(record))).not.toContain(secret);
     });
@@ -112,18 +126,18 @@ describe('public continue commands', () => {
       const sessionId = freshId(projectDir);
       ensureSessionDir(projectDir, sessionId);
       const command = projectedCommand(
-        {
+        publicationRecord({
           type: 'input_required',
           sessionId,
           call: 'plan',
           message: 'Choose a default',
           questions: [],
-          resumeCommand: continueRunCommand(sessionId),
-        },
+          resumeCommand: continueRunCommand({ projectDir, sessionId }),
+        }),
         'resume',
       );
       const ref = `run:${sha256Hex(sessionId)}`;
-      expect(command).toBe(continueRunCommand(ref));
+      expect(command).toBe(String(continueRunCommand({ projectDir, sessionId: ref })));
       expect(boundHeadlessJsonRecord({ type: 'session', sessionId })).toEqual({
         type: 'session',
         sessionId: ref,
@@ -136,7 +150,7 @@ describe('public continue commands', () => {
     await withTempDir('public-recovery-event', async (projectDir) => {
       const sessionId = freshId(projectDir);
       ensureSessionDir(projectDir, sessionId);
-      const recovery = recoveryCommand(sessionId, '--reviewer');
+      const recovery = recoveryCommand({ projectDir, sessionId }, '--reviewer');
       const command = projectedCommand(
         {
           type: 'event',
@@ -157,11 +171,8 @@ describe('public continue commands', () => {
         'resume',
       );
       const ref = `run:${sha256Hex(sessionId)}`;
-      expect(command).toBe(`splitbrief continue ${ref} --reviewer <tool> --action retry`);
+      expect(command).toBe(`splitbrief continue ${ref} --project ${projectDir}`);
       expect(await resolveSessionAlias(ref, projectDir)).toBe(sessionId);
-      expect(parseContinueActionOption(command?.split(' --action ')[1] ?? '')).toEqual({
-        action: 'retry-same-worker',
-      });
     });
   });
 
@@ -171,11 +182,17 @@ describe('public continue commands', () => {
       ensureSessionDir(projectDir, first);
       const sessionId = freshId(projectDir);
       ensureSessionDir(projectDir, sessionId);
-      const record = readyCommand(sessionId, discardCommand(sessionId), false);
+      const record = readyCommand(
+        { projectDir, sessionId },
+        continueRunCommand({ projectDir, sessionId }, 'discard', '--json'),
+        false,
+      );
       const command = projectedCommand(record, 'discard');
       expect(sessionId).toBe(`${first}-2`);
-      expect(command).toBe(`splitbrief continue ${sessionId} --action discard`);
-      const [, , reference, , action] = command?.split(' ') ?? [];
+      expect(command).toBe(
+        `splitbrief continue ${sessionId} --project ${projectDir} --action discard --json`,
+      );
+      const [, , reference, , , , action] = command?.split(' ') ?? [];
       expect(await resolveSessionAlias(reference, projectDir)).toBe(sessionId);
       expect(parseContinueActionOption(action ?? '')).toEqual({ action: 'discard' });
     });
@@ -185,10 +202,12 @@ describe('public continue commands', () => {
     await withTempDir('public-secret', async (projectDir) => {
       const sessionId = `2026-09-12-${secret}`;
       ensureSessionDir(projectDir, sessionId);
-      const record = recoveryCommand(sessionId, '--action');
+      const record = recoveryCommand({ projectDir, sessionId }, '--action');
       const command = projectedCommand(record, 'resume');
-      expect(command).toBe(`splitbrief continue run:${sha256Hex(sessionId)} --action retry`);
-      const [, , reference, , action] = command?.split(' ') ?? [];
+      expect(command).toBe(
+        `splitbrief continue run:${sha256Hex(sessionId)} --project ${projectDir} --action retry --json`,
+      );
+      const [, , reference, , , , action] = command?.split(' ') ?? [];
       expect(await resolveSessionAlias(reference, projectDir)).toBe(sessionId);
       expect(parseContinueActionOption(action ?? '')).toEqual({ action: 'retry-same-worker' });
       expect(JSON.stringify(boundHeadlessJsonRecord(record))).not.toContain(secret);

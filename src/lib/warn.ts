@@ -1,12 +1,17 @@
-import { toErrorMessage } from '../utils/format/errors.js';
-import { sanitizeTerminalDiagnosticText } from '../utils/display-text/diagnostic.js';
+import { isPublication, publication, type Publication } from '../utils/display-text/publication.js';
+import { errorText } from '../utils/format/errors.js';
+import { publishTerminalDiagnostic } from '../utils/display-text/diagnostic.js';
 import { createLogger } from './logger.js';
 
 // A diagnostic names a presentation only when the user must act on it. `feedback` shows on the
 // feedback line of the TUI. `at-exit` is a note for the user who quits: the TUI writes it to
 // stderr once the terminal is restored, never to the feedback line.
 type DiagnosticPresentation = 'feedback' | 'at-exit';
-type DiagnosticSink = (message: string, presentation: DiagnosticPresentation) => void;
+type DiagnosticSink = (
+  message: string,
+  presentation: DiagnosticPresentation,
+  published?: Publication,
+) => void;
 
 const diagnosticLog = createLogger('diagnostics');
 
@@ -24,13 +29,17 @@ export function installDiagnosticSink(sink: DiagnosticSink): () => void {
 }
 
 /** Writes each diagnostic to the debug log. One with no presentation goes nowhere else. */
-export function warnStderr(message: string, presentation?: DiagnosticPresentation): void {
-  const text = sanitizeTerminalDiagnosticText(message);
-  diagnosticLog.warn(text);
+export function warnStderr(
+  message: string | Publication,
+  presentation?: DiagnosticPresentation,
+): void {
+  const diagnostic = publishTerminalDiagnostic(message);
+  diagnosticLog.warn(diagnostic);
+  const text = String(diagnostic);
   if (presentation === undefined) return;
   const owner = diagnosticOwners.at(-1);
   if (owner) {
-    owner.sink(text, presentation);
+    owner.sink(text, presentation, isPublication(diagnostic) ? diagnostic : undefined);
     return;
   }
   process.stderr.write(`${text}\n`);
@@ -41,5 +50,13 @@ export function warnError(
   err?: unknown,
   presentation?: DiagnosticPresentation,
 ): void {
-  warnStderr(err === undefined ? context : `${context}: ${toErrorMessage(err)}`, presentation);
+  if (err === undefined) {
+    warnStderr(context, presentation);
+    return;
+  }
+  const detail = errorText(err);
+  warnStderr(
+    typeof detail === 'string' ? `${context}: ${detail}` : publication(`${context}: `, detail),
+    presentation,
+  );
 }

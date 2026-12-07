@@ -6,10 +6,7 @@ import { makeConfig } from '#testing/helpers/factories/config.js';
 import { cliDetectionFor } from '#testing/helpers/factories/detection.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import {
-  emitRecoveryAndFailIfPending,
-  recordWriterFor,
-} from '../../../src/cli/headless/outcome.js';
+import { emitRecoveryAndFailIfPending } from '../../../src/cli/headless/outcome.js';
 import { recoveryMenuActionLabel } from '../../../src/features/workflow/recovery/menu-label.js';
 import { formatRecoveryPrompt } from '../../../src/features/workflow/recovery/prompt-text.js';
 import { createProductionDetectionDeps } from '../../../src/engine/detection/deps.js';
@@ -148,10 +145,11 @@ it.each(rows)('$snapshot snapshot, $candidate candidate, $surface', async (row) 
   let message = '';
   try {
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
       state: makeWorkflowState({ pendingRecovery: issue }),
       sessionId: 'seat-halt',
       reviewNone: false,
-      writeRecord: recordWriterFor(surface === 'headless text'),
+      plain: surface === 'headless text',
     });
   } catch (error) {
     if (!(error instanceof Error)) throw error;
@@ -162,13 +160,13 @@ it.each(rows)('$snapshot snapshot, $candidate candidate, $surface', async (row) 
   if (readiness === 'not-ready') {
     if (surface === 'headless text') {
       expect(message).toContain(`Recommended: retry-same-worker\n${line}`);
-      expect(message).toContain('--action retry [--plain|--json]');
+      expect(message).toContain('--action retry --plain');
     } else {
       const record = JSON.parse(output.join(''));
       expect(record).toMatchObject({
         type: 'recovery_required',
         recommendedAction: 'retry-same-worker',
-        resumeCommand: expect.stringMatching(/--action retry$/u),
+        resumeCommand: expect.stringMatching(/--action retry --json$/u),
         switchSeat: { candidates: [{ tool: 'claude-code', readiness }] },
       });
       expect(record).not.toHaveProperty('recommendedTool');

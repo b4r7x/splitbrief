@@ -25,6 +25,9 @@ export function leavesWordsUnread(
   switch (action) {
     case 'end-run':
       return false;
+    case 'fix-once':
+    case 'keep-fixing':
+      return true;
     case 'accept-as-is':
       return reason !== 'review-input-too-large';
     case 'retry-same-worker':

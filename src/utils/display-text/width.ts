@@ -1,3 +1,4 @@
+import { bindPublication, fieldPublication, slicePublication } from './publication.js';
 import { stripTerminalControls, type TerminalDisplayTextOptions } from './sanitize.js';
 
 const EMOJI_VARIATION_SELECTOR = '\ufe0f';
@@ -132,7 +133,18 @@ export function segmentsForRowText<Segment extends { text: string }>(
     const segmentEnd = offset + segment.text.length;
     const from = Math.max(start, offset);
     const to = Math.min(end, segmentEnd);
-    if (to > from) result.push({ ...segment, text: text.slice(from - start, to - start) });
+    if (to > from) {
+      const slice = text.slice(from - start, to - start);
+      const next: Segment = { ...segment, text: slice };
+      const source = fieldPublication(segment, 'text', segment.text);
+      if (typeof source !== 'string') {
+        const sliced = slicePublication(source, from - offset, to - offset);
+        if (typeof sliced !== 'string' && String(sliced) === slice) {
+          bindPublication(next, 'text', sliced);
+        }
+      }
+      result.push(next);
+    }
     offset = segmentEnd;
     if (offset >= end) break;
   }

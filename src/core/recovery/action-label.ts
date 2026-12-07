@@ -68,6 +68,10 @@ export function recoveryActionParts(
     case 'revise':
       if (context.reason !== 'review-failed') return [{ text: 'Send a correction' }];
       return [{ text: context.reviewNone === true ? 'Continue' : 'Review again' }];
+    case 'fix-once':
+      return [{ text: 'One more fix round' }];
+    case 'keep-fixing':
+      return [{ text: 'Keep fixing until review passes' }];
     case 'accept-as-is':
       return [
         {

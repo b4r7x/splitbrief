@@ -23,7 +23,13 @@ import { briefRows, stoppedAtForCurrentPlan } from './brief-rows.js';
 import { buildSeatView, plannerSeatView, reviewSeatView } from './seat-views.js';
 
 /** How a closed run reads: every check agreed, something needs a look, or it was ended. */
-export type SummaryOutcomeKind = 'complete' | 'needs-attention' | 'ended' | 'applied' | 'discarded';
+export type SummaryOutcomeKind =
+  | 'accepted'
+  | 'complete'
+  | 'needs-attention'
+  | 'ended'
+  | 'applied'
+  | 'discarded';
 
 export type SeatView =
   | Readonly<{
@@ -185,7 +191,7 @@ export function deriveSummaryView(input: DeriveSummaryViewInput): SummaryView | 
     ...record.summary,
     stoppedAt: stoppedAtForCurrentPlan({ summary: record.summary, ledger, state }),
   };
-  const outcomeKind = outcomeKindFor(summary, record.status.as);
+  const outcomeKind = outcomeKindFor(summary, record.status);
   const tasks = state?.tasks ?? null;
   const rows = briefRows({ summary, ledger, currentTasks: tasks });
   const files = filesView(summary);
@@ -261,12 +267,14 @@ function seatsOf(summary: Summary): RecordedCrew {
  */
 function outcomeKindFor(
   summary: Summary,
-  closedAs: Extract<RunStatus, { kind: 'closed' }>['as'],
+  status: Extract<RunStatus, { kind: 'closed' }>,
 ): SummaryOutcomeKind {
+  const closedAs = status.as;
   if (closedAs === 'ended') return 'ended';
   // An undone Apply reads as the Apply it took back; the view's `applyUndo` names the undo.
   if (closedAs === 'applied' || closedAs === 'undone') return 'applied';
   if (closedAs === 'discarded') return 'discarded';
+  if (status.acceptedBy === 'user') return 'accepted';
   if (summary.reviewerSeat === 'none') {
     return summary.failed === 0 && summary.driftSummary?.passed !== false
       ? 'complete'
@@ -332,6 +340,7 @@ export function closedRunKeepsChanges(view: SummaryView): boolean {
       return false;
     case 'applied':
       return view.applyUndo === null && (view.files.changed?.length ?? 0) > 0;
+    case 'accepted':
     case 'complete':
     case 'needs-attention':
       return (view.files.changed?.length ?? 0) > 0;

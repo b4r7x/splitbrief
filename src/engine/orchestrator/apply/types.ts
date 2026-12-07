@@ -3,7 +3,7 @@ import type { WorkflowContext } from '../types.js';
 import type { ApplyStates } from './states.js';
 
 export type ApplyInput = {
-  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId' | 'bus'>;
+  wctx: Pick<WorkflowContext, 'projectDir' | 'sessionId' | 'bus' | 'continueMode'>;
   state: WorkflowState;
   reviewNone: boolean;
   setTrackedState?: ((state: WorkflowState) => void) | undefined;

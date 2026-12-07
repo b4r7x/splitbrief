@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
-import { applyCommand, readyToApplyMessage } from './resolve.js';
+import { applyCommand } from '../../core/recovery/resume-command.js';
+import { readyToApplyGuidance } from './resolve.js';
 
+const ref = { sessionId: 'sess-1', projectDir: '/project' };
 const workspace = {
   kind: 'worktree',
   path: '/nonexistent/splitbrief-ready-workspace',
@@ -17,11 +19,11 @@ const accepted = makeWorkflowState({
 
 describe('the Apply command of a run that is ready to apply', () => {
   it('names --action apply-as-is for a run that was accepted as is', () => {
-    expect(applyCommand('sess-1', accepted)).toBe(
-      'splitbrief continue sess-1 --action apply-as-is',
+    expect(String(applyCommand(ref, accepted, '--json'))).toBe(
+      'splitbrief continue sess-1 --project /project --action apply-as-is --json',
     );
-    expect(readyToApplyMessage('sess-1', accepted)).toBe(
-      'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --action apply-as-is\nDiscard with: splitbrief continue sess-1 --action discard',
+    expect(String(readyToApplyGuidance(ref, accepted, '--json').message)).toBe(
+      'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --project /project --action apply-as-is --json\nDiscard with: splitbrief continue sess-1 --project /project --action discard --json',
     );
   });
 
@@ -30,9 +32,11 @@ describe('the Apply command of a run that is ready to apply', () => {
     (reviewStatus) => {
       const ready = makeWorkflowState({ phase: 'complete', reviewStatus, workspace });
 
-      expect(applyCommand('sess-1', ready)).toBe('splitbrief continue sess-1 --action apply');
-      expect(readyToApplyMessage('sess-1', ready)).toBe(
-        'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --action apply\nDiscard with: splitbrief continue sess-1 --action discard',
+      expect(String(applyCommand(ref, ready, '--json'))).toBe(
+        'splitbrief continue sess-1 --project /project --action apply --json',
+      );
+      expect(String(readyToApplyGuidance(ref, ready, '--json').message)).toBe(
+        'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --project /project --action apply --json\nDiscard with: splitbrief continue sess-1 --project /project --action discard --json',
       );
     },
   );

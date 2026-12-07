@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { getCommittedFilesSince } from '../../lib/git/diff.js';
 import { getCurrentChangedFiles } from '../../lib/git/files.js';
-import { resolveRunStartBase } from '../../lib/git/refs.js';
+import { readEntryAtRef, resolveRunStartBase } from '../../lib/git/refs.js';
 import { readHeadSha } from '../../lib/git/repository.js';
 import { isInternalGitStatusPath } from '../../core/paths.js';
 import {
@@ -25,7 +25,10 @@ import { listWorkspaceEntries } from '../snapshots/files.js';
 import { getChangedFilesSinceSnapshot } from './approval/file-snapshots/changed-since.js';
 import { recordedTargetOutput } from './evidence/target-writes.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
-import { gitignoreDiffersOnlyBySplitbriefBookkeeping } from '../../core/gitignore-bookkeeping.js';
+import type { RunBase } from './isolation/run-base/tree.js';
+import { readStartingGitignore } from './isolation/run-base/reader.js';
+import { readSeedGitignore } from './isolation/seed.js';
+import { GITIGNORE_FILE } from './approval/staged-project/gitignore.js';
 
 export type ChangedFilesBaseline = {
   toolFileStart: ToolFileStart;
@@ -154,6 +157,32 @@ export async function fingerprintFiles(
   return new Map(entries);
 }
 
+/** Compare the entry before setup with the run's fixed commit, including Git's executable bit. */
+export async function recordStartingGitignore(
+  files: Set<string>,
+  workspaceDir: string,
+  head: string | null,
+  seed: Awaited<ReturnType<typeof readSeedGitignore>>,
+  savedBase?: RunBase,
+): Promise<void> {
+  const entry =
+    seed === undefined
+      ? savedBase && (await readStartingGitignore(savedBase))
+      : seed && { hash: sha256Hex(seed.bytes), mode: seed.mode };
+  if (entry === undefined) return;
+  const committed = head === null ? null : await readEntryAtRef(workspaceDir, head, GITIGNORE_FILE);
+  const same =
+    entry === null || committed === null
+      ? entry === committed
+      : 'target' in entry
+        ? committed.kind === 'symlink' && committed.target === entry.target
+        : committed.kind === 'file' &&
+          sha256Hex(committed.bytes) === entry.hash &&
+          (entry.mode === undefined || ((committed.mode ^ entry.mode) & 0o100) === 0);
+  if (same) files.delete(GITIGNORE_FILE);
+  else files.add(GITIGNORE_FILE);
+}
+
 export async function captureChangedFilesBaseline(
   projectDir: string,
   files?: string[],
@@ -165,17 +194,16 @@ export async function captureChangedFilesBaseline(
     files !== undefined
       ? userVisibleChangedFiles(files)
       : await candidateChangedFiles(projectDir, head, toolFileStart, ignoreProjectDir);
-  // Isolation's own .gitignore lines are not a change the run started with.
-  const bookkeepingOnly =
-    changedFiles.includes('.gitignore') &&
-    (await gitignoreDiffersOnlyBySplitbriefBookkeeping(projectDir));
+  const runStartChangedFiles = new Set(changedFiles);
+  if ('sessionId' in toolFileStart) {
+    const prior = await readSeedGitignore(toolFileStart);
+    await recordStartingGitignore(runStartChangedFiles, projectDir, head, prior);
+  }
   return {
     head,
     toolFileStart,
     fingerprints: await fingerprintFiles(projectDir, changedFiles, toolFileStart),
-    runStartChangedFiles: new Set(
-      bookkeepingOnly ? changedFiles.filter((file) => file !== '.gitignore') : changedFiles,
-    ),
+    runStartChangedFiles,
   };
 }
 

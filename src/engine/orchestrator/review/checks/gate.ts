@@ -35,12 +35,7 @@ export function haltRequiredChecksUnrunnable(args: {
     message: issue.message,
     safety: { category: 'recovery', code: 'required_checks_unrunnable' },
   });
-  return raisePendingRecovery(
-    { projectDir: wctx.projectDir, sessionId: wctx.sessionId, bus: wctx.bus },
-    state,
-    issue,
-    setTrackedState,
-  );
+  return raisePendingRecovery(wctx, state, issue, setTrackedState);
 }
 
 export async function runPreReview(args: {

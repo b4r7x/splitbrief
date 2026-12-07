@@ -1,17 +1,41 @@
-import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SESSION_LOG_MAX_ENTRY_BYTES } from '../../core/schemas/session-log.js';
 import { createSessionLogAppender, toEngineEventEntry } from '../../core/sessions/log/writer.js';
 import { SESSION_LOG_FILE, sessionDir } from '../../core/paths.js';
+import { continueRunCommand } from '../../core/recovery/resume-command.js';
+import type { RecoveryIssue } from '../../core/schemas/recovery/schemas.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
+import { DEFAULT_REDACTION_MARKER, redactSecrets } from '../../utils/redact/secrets.js';
+import { movedProjectMessage } from '../../core/sessions/moved-project.js';
+import { sanitizeTerminalDiagnosticText } from '../../utils/display-text/diagnostic.js';
 import { boundEngineEventForConsumer } from './bound.js';
+import { boundHeadlessJsonRecord } from './public-json.js';
 import { readRunEvents } from './replay.js';
 import { parseEngineEvent } from './schema.js';
-import type { EngineEvent } from './types.js';
+import type { EngineEvent, EngineEventOf } from './types.js';
+import { makeTask } from '#testing/helpers/factories/task.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { taskId } from '../../core/schemas/task.js';
 import { attachedMessage, expectCompactMessage } from '#testing/helpers/user-message.js';
 import { makeBusRecorder } from '#testing/helpers/orchestrator-factories.js';
+import {
+  stagedWorkspaceRoot,
+  workspaceDirectoryIdentity,
+  writeRetainedWorkspace,
+} from '../orchestrator/isolation/retention.js';
+import { applySkipCurrentTaskRecoveryAction } from '../orchestrator/recovery/actions/skip-task.js';
+import { createRecoveryBus } from '../orchestrator/recovery/bus.js';
 import { createJsonlSink } from './sinks/jsonl.js';
 import { recordSteer } from '../orchestrator/continuation/loop.js';
 import { ensureSessionDir } from '../../core/sessions/spec-files.js';
@@ -493,6 +517,239 @@ describe('readRunEvents', () => {
     cleanupTempDir(projectDir);
   });
 
+  it('restores the project and one mode for saved recovery commands', async () => {
+    const prefix = `splitbrief continue ${sessionId} --project ${projectDir}`;
+    const saved = [
+      ['splitbrief continue old --action retry', prefix + ' --action retry --json'],
+      ['splitbrief continue old --action retry --plain', prefix + ' --action retry --plain'],
+      ['splitbrief continue old, then choose Retry in the recovery panel', prefix],
+      [prefix + ' --action retry --plain', prefix + ' --action retry --plain'],
+    ];
+    writeLog(
+      ref(),
+      saved.map(([resumeCommand]) => sampleFor('recovery_prompted', { resumeCommand })),
+    );
+    const { events } = await readRunEvents(ref());
+    expect(
+      events
+        .filter((event) => event.type === 'recovery_prompted')
+        .map((event) => event.resumeCommand),
+    ).toEqual(saved.map(([, expected]) => expected));
+  });
+
+  it('publishes the project from old and current recovery events after reopening the journal', async () => {
+    const savedRef = {
+      sessionId,
+      projectDir: join(projectDir, 'sk-learn-classification-examples'),
+    };
+    mkdirSync(savedRef.projectDir);
+    const command = `splitbrief continue ${sessionId} --project ${savedRef.projectDir} --action retry --plain`;
+    writeLog(
+      savedRef,
+      [
+        'splitbrief continue old --action retry --plain',
+        command,
+        command.replace(savedRef.projectDir, savedRef.projectDir + "''"),
+        command.replace('sk-learn-classification-examples', 'sk-***REDACTED***'),
+      ].map((resumeCommand) =>
+        sampleFor('recovery_prompted', {
+          resumeCommand,
+          headline: 'Provider returned Bearer mF_9.B5f-4.1JqM',
+        }),
+      ),
+    );
+    const { events } = await readRunEvents(savedRef);
+    const prompted = events.filter((event) => event.type === 'recovery_prompted');
+    expect(prompted).toHaveLength(4);
+    for (const event of prompted) {
+      expect.soft(boundEngineEventForConsumer(event, 'tui')).toMatchObject({
+        resumeCommand: command,
+        headline: 'Provider returned Bearer ***REDACTED***',
+      });
+    }
+  });
+
+  it.each([
+    'project',
+    'Bearer Foundation',
+    'password=fixtures',
+    'sk-learn-classification-examples',
+  ])(
+    'reconstructs a saved Skip protected-write failure from its gate record while keeping ungated messages ordinary for %s',
+    async (name) => {
+      const credential = 'Bearer mF_9.B5f-4.1JqM';
+      const savedRef = {
+        sessionId,
+        projectDir: join(realpathSync(projectDir), 'projects', name),
+      };
+      const sd = sessionDir(savedRef.projectDir, savedRef.sessionId);
+      mkdirSync(sd, { recursive: true });
+      const leaf = 'stage-' + 'f'.repeat(32);
+      const stagedRoot = stagedWorkspaceRoot(savedRef, leaf);
+      const workspaceDir = join(stagedRoot, 'workspace');
+      mkdirSync(workspaceDir, { recursive: true });
+      writeFileSync(join(workspaceDir, 'requirements.txt'), 'operator change');
+      const directory = await workspaceDirectoryIdentity(workspaceDir);
+      const rootDirectory = await workspaceDirectoryIdentity(stagedRoot);
+      if (directory === null || rootDirectory === null)
+        throw new Error('Missing workspace directory identity');
+      await writeRetainedWorkspace(savedRef, {
+        ...savedRef,
+        version: 1,
+        retained: true,
+        owner: { runId: savedRef.sessionId, buildSeat: 'test' },
+        directory,
+        location: { kind: 'staged-copy', leaf, rootDirectory },
+        snapshot: {
+          head: '',
+          files: [],
+          dirtyFileContents: {},
+          baselineFileHashes: {},
+          restoreFiles: ['requirements.txt'],
+        },
+        targetFiles: {},
+      });
+      const task = makeTask({ id: 'T001', status: 'in_progress' });
+      const issue: RecoveryIssue = {
+        id: 'rec-1',
+        taskId: taskId('T001'),
+        reason: 'retry-exhausted',
+        phase: 'implementing',
+        status: 'awaiting-user',
+        message: 'T001 failed',
+        files: [],
+        affectedTaskIds: [taskId('T001')],
+        details: [],
+        availableActions: ['skip-current-task', 'end-run'],
+        recommendedAction: 'skip-current-task',
+        createdAt: '2026-10-11T00:00:00.000Z',
+      };
+      const state = {
+        ...createInitialState('install dependencies'),
+        phase: 'implementing' as const,
+        workspace: {
+          kind: 'staged-copy' as const,
+          path: workspaceDir,
+          base: { snapshotId: 'base', head: null },
+        },
+        tasks: [task],
+        currentTaskIndex: 0,
+        pendingRecovery: issue,
+      };
+      const bus = createRecoveryBus(savedRef);
+      const blocked = await applySkipCurrentTaskRecoveryAction(
+        { ...savedRef, state, bus, action: 'skip-current-task' },
+        issue,
+      );
+      expect(blocked).toMatchObject({ ok: false, code: 'unconfirmed-workspace-writes' });
+
+      const commandText = String(continueRunCommand(savedRef));
+      const gatedDir = `${workspaceDir} (${credential}) ${commandText}`;
+      const logPath = join(sd, SESSION_LOG_FILE);
+      appendFileSync(
+        logPath,
+        JSON.stringify({
+          kind: 'event',
+          ts: new Date(TS).toISOString(),
+          type: 'recovery_action_failed',
+          phase: 'implementing',
+          data: {
+            issueId: issue.id,
+            reason: issue.reason,
+            action: 'skip-current-task',
+            message: `${blocked.ok ? '' : blocked.message} (${credential})`,
+          },
+        }) +
+          '\n' +
+          JSON.stringify({
+            kind: 'event',
+            ts: new Date(TS + 1).toISOString(),
+            type: 'recovery_action_failed',
+            phase: 'implementing',
+            data: {
+              issueId: issue.id,
+              reason: issue.reason,
+              action: 'skip-current-task',
+              message: 'tampered message without command',
+              gate: {
+                kind: 'unconfirmed-workspace-writes',
+                dir: gatedDir,
+                files: ['requirements.txt'],
+              },
+            },
+          }) +
+          '\n',
+      );
+
+      const { events } = await readRunEvents(savedRef);
+      const failed = events.filter(
+        (event): event is EngineEventOf<'recovery_action_failed'> =>
+          event.type === 'recovery_action_failed',
+      );
+      expect(failed).toHaveLength(3);
+      const [fromSkip, ungated, gatedWithCredential] = failed;
+      if (!fromSkip || !ungated || !gatedWithCredential)
+        throw new Error('Missing replayed recovery_action_failed events');
+
+      const parseCommand = (message: string) => {
+        const extracted = /Open (.+?) in a terminal to decide\./.exec(message)?.[1];
+        expect(extracted).toBe(commandText);
+        const argv = execFileSync('/bin/sh', {
+          input: 'set -eu\nsplitbrief() { printf "%s\\0" splitbrief "$@"; }\n' + (extracted ?? ''),
+          encoding: 'utf8',
+        })
+          .split('\0')
+          .slice(0, -1);
+        expect(argv).toEqual([
+          'splitbrief',
+          'continue',
+          savedRef.sessionId,
+          '--project',
+          savedRef.projectDir,
+        ]);
+      };
+
+      const expectedGatedProse = redactSecrets(
+        `SPLITBRIEF could not tell who wrote these protected files in ${gatedDir}: requirements.txt. `,
+      );
+      for (const replayed of [fromSkip, gatedWithCredential]) {
+        const tui = boundEngineEventForConsumer(replayed, 'tui');
+        if (tui.type !== 'recovery_action_failed')
+          throw new Error('Expected recovery_action_failed');
+        parseCommand(tui.message);
+        const json = boundHeadlessJsonRecord({ type: 'event', data: replayed });
+        if (json.type !== 'event' || json.data.type !== 'recovery_action_failed')
+          throw new Error('Expected JSON recovery_action_failed');
+        parseCommand(json.data.message);
+        if (replayed === gatedWithCredential) {
+          expect(tui.message).not.toContain(credential);
+          expect(tui.message).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+          expect(tui.gate?.dir).not.toContain(credential);
+          expect(tui.gate?.dir).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+          expect(tui.message.slice(0, tui.message.indexOf('Open '))).toBe(expectedGatedProse);
+          expect(json.data.message).not.toContain(credential);
+          expect(json.data.message).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+          expect(json.data.gate?.dir).not.toContain(credential);
+          expect(json.data.gate?.dir).toContain(`Bearer ${DEFAULT_REDACTION_MARKER}`);
+          expect(json.data.message.slice(0, json.data.message.indexOf('Open '))).toBe(
+            expectedGatedProse,
+          );
+          if (name === 'Bearer Foundation' || name === 'sk-learn-classification-examples') {
+            expect(tui.message.slice(0, tui.message.indexOf('Open '))).not.toContain(commandText);
+          }
+        }
+      }
+
+      const ungatedTui = boundEngineEventForConsumer(ungated, 'tui');
+      if (ungatedTui.type !== 'recovery_action_failed')
+        throw new Error('Expected ungated recovery_action_failed');
+      expect(ungatedTui.message).toBe(redactSecrets(ungated.message));
+      if (name === 'Bearer Foundation' || name === 'sk-learn-classification-examples') {
+        expect(ungatedTui.message).not.toContain(commandText);
+      }
+    },
+  );
+
   it('covers every event variant the schema declares', () => {
     const types = schemaEventTypes();
     expect(types.length).toBeGreaterThan(40);
@@ -512,7 +769,13 @@ describe('readRunEvents', () => {
 
   it('round-trips every event variant through session.jsonl', async () => {
     const corpus = [
-      ...schemaEventTypes().map((type) => sampleFor(type)),
+      ...schemaEventTypes().map((type) =>
+        type === 'recovery_prompted'
+          ? sampleFor(type, {
+              resumeCommand: `splitbrief continue ${sessionId} --project ${projectDir} --action retry --json`,
+            })
+          : sampleFor(type),
+      ),
       ...EXTRA_SHAPES.map(sample),
     ];
     writeLog(ref(), corpus);
@@ -994,4 +1257,36 @@ describe('readRunEvents', () => {
     expect(diagnostics.skipped).toBe(0);
     expect(events.slice(1, 3)).toEqual([started, ended]);
   });
+
+  it.each(['sk-learn-classification-examples', 'Bearer Foundation'])(
+    'restores typed path publication on replayed moved-project refusals for %s while still redacting unrelated error messages',
+    async (folder) => {
+      const originalDir = `/Users/example/work/${folder}`;
+      const refusal = String(movedProjectMessage(originalDir));
+      const unrelated = `Unrelated failure mentioning ${originalDir} and Bearer mF_9.B5f-4.1JqM`;
+      saveState(ref(), {
+        ...createInitialState('moved replay'),
+        phase: 'implementing',
+        workspace: { kind: 'checkout', path: originalDir, base: { snapshotId: 'b', head: null } },
+      });
+      const oldReceipt = sanitizeTerminalDiagnosticText(refusal);
+      writeLog(ref(), [
+        sampleFor('error', { message: refusal }),
+        sampleFor('run_failed', { message: oldReceipt }),
+        sampleFor('recovery_action_failed', { action: 'skip-current-task', message: oldReceipt }),
+        sampleFor('error', { message: unrelated }),
+      ]);
+
+      const { events } = await readRunEvents(ref());
+      const published = events
+        .slice(1, -1)
+        .map((event) => boundEngineEventForConsumer(event, 'tui'));
+      expect(published).toMatchObject([
+        { type: 'error', message: refusal },
+        { type: 'run_failed', message: refusal },
+        { type: 'recovery_action_failed', message: refusal, code: 'isolation-project-moved' },
+        { type: 'error', message: sanitizeTerminalDiagnosticText(unrelated) },
+      ]);
+    },
+  );
 });

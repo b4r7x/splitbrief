@@ -57,7 +57,12 @@ export type StateAction =
     }
   | { type: 'RECORD_TRIAGE'; record: NonNullable<WorkflowState['triage']>[number] }
   | { type: 'START_FIX_CYCLE'; lastFixTaskId?: TaskId }
-  | { type: 'REVIEW_CORRECTION'; text: string }
+  | {
+      type: 'REVIEW_CORRECTION';
+      text: string;
+      approvedFix?: NonNullable<WorkflowState['pendingTriage']>['approvedFix'];
+      keepFixing?: true;
+    }
   | {
       type: 'QUEUE_TRIAGE';
       inputs: NonNullable<WorkflowState['pendingTriage']>['inputs'];

@@ -30,7 +30,7 @@ type Submitted = {
 
 export function createQueueHandler(
   opts: QueueHandlerContext &
-    Pick<WorkflowContext, 'config' | 'modelCache'> & {
+    Pick<WorkflowContext, 'config' | 'modelCache' | 'continueMode'> & {
       planner: Planner;
       workspaceDir?: string | undefined;
       serialize: WriteSequencer;

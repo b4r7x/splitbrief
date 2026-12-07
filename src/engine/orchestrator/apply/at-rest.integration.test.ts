@@ -111,7 +111,7 @@ describe('runApplyAtRest', () => {
         });
         await expect(start()).rejects.toMatchObject({
           kind: 'workflow-session-already-live',
-          message: `Run ${SESSION_ID} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${SESSION_ID}'.`,
+          message: `Run ${SESSION_ID} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${SESSION_ID} --project ${ref.projectDir}'.`,
         });
         await new Promise((resolve) => setTimeout(resolve, 50));
         expect(shutDown).toBe(false);

@@ -97,6 +97,7 @@ export function InputFooter({
       : deriveLiveStatus({
           phase: runView.phase,
           briefCut: runView.briefCut,
+          awaitsConsult: runView.awaitsConsult,
           status: lifecycle.status,
           cancelled: lifecycle.cancelled,
           startedAt: lifecycle.startedAt,

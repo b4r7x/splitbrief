@@ -257,7 +257,7 @@ it('e2e: Accept as is at a final review that a red check blocks records the red 
     expect(lines).toContain('review: failed (1 blocking)');
     expect(run.stderr).toContain(`Question: ${QUESTION}`);
     expect(run.stderr).toContain(
-      `Continue with: splitbrief continue ${sessionId}, then choose Review again in the recovery panel`,
+      `Continue with: splitbrief continue ${sessionId} --project ${target.projectDir}\nIn the terminal, choose Review again in the recovery panel.`,
     );
     const halt = readState(target, sessionId).pendingRecovery;
     expect(halt?.reason).toBe('review-failed');

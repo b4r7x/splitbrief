@@ -1,4 +1,10 @@
-import { eventPhase, isRunAccountingEvent, type EventTypeCarrier } from '../phases/of-event.js';
+import type { WorkflowState } from '../schemas/workflow/state.js';
+import {
+  eventPhase,
+  isProcessWentAwayMark,
+  isRunAccountingEvent,
+  type EventTypeCarrier,
+} from '../phases/of-event.js';
 import type { Phase } from '../schemas/enums.js';
 import type { ClarificationQuestion } from '../schemas/question.js';
 import type { StepRef } from '../schemas/run-step.js';
@@ -65,6 +71,8 @@ export interface RunView {
   readonly stopStep: StepRef | null;
   /** A stop cut the running brief mid-step, and no call has started since: BUILD takes it up again. */
   readonly briefCut: boolean;
+  /** The current brief started a consult and still waits for PLAN's answer. */
+  readonly awaitsConsult: boolean;
   /** The error that stopped the run, until the run takes its step again. */
   readonly failure: string | null;
   /**
@@ -91,6 +99,7 @@ export interface RunView {
    * workspace, so a run the state has not settled yet reads the review.
    */
   readonly afterLastBrief: StepRef;
+  readonly workspaceKind: NonNullable<WorkflowState['workspace']>['kind'] | undefined;
   /** Who reads a message typed now, as the engine last published it, or as the saved state names it at rest. */
   readonly messageReader: MessageReader;
 }
@@ -108,6 +117,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   stopKept: NO_FILES,
   stopStep: null,
   briefCut: false,
+  awaitsConsult: false,
   failure: null,
   briefKept: null,
   attempt: null,
@@ -117,6 +127,7 @@ export const EMPTY_RUN_VIEW: RunView = {
   seatCallIds: {},
   resolvedModels: {},
   afterLastBrief: { kind: 'review', cycle: 0 },
+  workspaceKind: undefined,
   messageReader: { seat: null },
 };
 
@@ -185,6 +196,16 @@ function isQueueReader<T extends EventTypeCarrier>(event: T): event is T & Queue
   return event.type === 'queue_reader';
 }
 
+const CONSULT_ENDS = new Set([
+  'consult_answered',
+  'turn_interrupted',
+  'recovery_prompted',
+  'run_failed',
+  'workflow_cancelled',
+  'workflow_started',
+  'task_started',
+]);
+
 /**
  * One event folded into the view. An event that changes nothing returns the same view, so a store
  * that holds it does not notify.
@@ -207,8 +228,17 @@ export function reduceRunView(view: RunView, event: RunViewEvent): RunView {
   const halt = reduceHalt(next.halt, event);
   const briefs = reduceBriefs(next.briefs, event);
   const apply = reduceApply(next.apply, event);
-  if (halt === next.halt && briefs === next.briefs && apply === next.apply) return next;
-  return { ...next, halt, briefs, apply };
+  const awaitsConsult =
+    event.type === 'consult_started' ||
+    (next.awaitsConsult && !CONSULT_ENDS.has(event.type) && !isProcessWentAwayMark(event));
+  if (
+    halt === next.halt &&
+    briefs === next.briefs &&
+    apply === next.apply &&
+    awaitsConsult === next.awaitsConsult
+  )
+    return next;
+  return { ...next, halt, briefs, apply, awaitsConsult };
 }
 
 function reduceSeatIdentity(view: RunView, event: RunViewEvent): RunView {

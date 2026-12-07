@@ -43,7 +43,7 @@ Lifecycle events fire during a workflow. Each can have multiple hooks declared.
 `post_validation` fires on every `checks_run` event: after a brief gate's checks, and after the plan and task checks that run before the final review, once per task that owns them. Each result's `status` is `pass`, `fail`, `not-runnable`, `refused` or `unknown`. Only `pass` and `fail` mean that the check ran.
 The pre-review run of the reviewer checks (`V1`, `V2`, …, the project gate the plan names) fires neither validation hook. It publishes `full_suite` events.
 
-`pre_*` hooks **block** the workflow until they finish. `post_*` and `on_*` hooks run asynchronously and log a warning on failure. Automatic seat recovery can continue while hooks run. A headless command waits for its running `on_halt` and `on_error` hooks before it exits after a failure.
+`pre_*` hooks **block** the workflow until they finish. `post_*` and `on_*` hooks run asynchronously and log a warning on failure. Automatic seat recovery can continue while hooks run. A headless command waits for its running `on_halt` and `on_error` hooks before it exits after a failure. When you retry an interrupted Apply, the retry command waits for its trusted `on_halt` hooks to finish, even if Apply succeeds.
 
 ## Configuration shape
 
@@ -105,9 +105,9 @@ args: ["${event.file}", "--task=${event.taskId}"]
 | `${event.headline}`  | recovery_prompted                      | The operator-facing sentence, e.g. `T003 failed` |
 | `${event.headlineSpans}` | recovery_prompted                  | JSON-stringified headline spans with `text` and an optional `seat` of `plan`, `build` or `review` |
 | `${event.recommendedAction}` | recovery_prompted              | The action SPLITBRIEF recommends to continue the run |
-| `${event.resumeCommand}` | recovery_prompted                  | The step that carries the run on, e.g. `splitbrief continue <id> --action retry`. An action only the recovery panel takes gives a sentence, not a bare command: `splitbrief continue <id>, then choose Continue in the recovery panel` |
+| `${event.resumeCommand}` | recovery_prompted                  | The complete command for the recommended action, including the run reference and absolute project directory. |
 
-Missing fields collapse to empty string. Object/array values are JSON-stringified. Placeholder values are secret-redacted and bounded before substitution; oversized strings are truncated with a placeholder. **No `eval`** — substitution is regex-based.
+A missing field gives an empty string. Objects and arrays use JSON. Before substitution, SPLITBRIEF masks secrets and limits the size of each value. It shortens oversized strings and adds a truncation marker. In `${event.resumeCommand}`, the `--project` argument keeps the actual project path, even when a folder name resembles a credential. Secrets in the other arguments and surrounding text stay masked. SPLITBRIEF substitutes values as text without evaluating them as code.
 
 ### Shell quoting
 
@@ -128,6 +128,8 @@ Which placeholders resolve depends on the event type. Missing fields collapse to
 | `on_error`        | `${event.message}`                                                                |
 | `on_halt`         | `${event.reason}`, `${event.taskId}`, `${event.headline}`, `${event.headlineSpans}`, `${event.recommendedAction}`, `${event.resumeCommand}` |
 | `on_complete`     | `${event.ts}`, `${event.phase}`, `${event.type}`                                 |
+
+An `on_halt` hook receives the same command in `event.resumeCommand` on stdin and in an argument that uses `${event.resumeCommand}`. You can save the command and use it later from another folder. Headless actions keep the current command’s `--plain` or `--json` mode. When you retry an interrupted Apply, the hook and the session journal receive the same retry command in that mode. If the run screen raised the halt, a headless action uses `--json`. A command for a terminal decision omits the action and output mode. Give that command to the operator.
 
 ## Subprocess protocol
 
@@ -159,7 +161,7 @@ A single JSON object is written to the child's stdin, then stdin is closed:
 }
 ```
 
-- `event` contains the workflow event that triggered the hook. The [available fields](#per-event-availability) depend on the event type. SPLITBRIEF limits the payload size and redacts secrets before it writes to the hook's stdin.
+- `event` contains the workflow event that triggered the hook. The [available fields](#per-event-availability) depend on the event type. SPLITBRIEF limits the payload size and masks secrets before writing to stdin. The project path in `event.resumeCommand` follows the same rule as the [command placeholder](#variable-substitution).
 - `workspaceDir` is the run's workspace, the checkout the build actually writes to. On a worktree run it is the worktree path, which a hook that runs with the checkout as its cwd needs in order to reach the files the run changed. It is also on `context`, so a hook can read it from either level.
 - `context` is static for the run: `projectDir` (absolute, the checkout), `workspaceDir` (absolute, the run workspace) and `sessionId` (per-invocation).
 

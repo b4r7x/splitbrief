@@ -23,19 +23,22 @@ function resumableState(overrides: Partial<WorkflowState> = {}): WorkflowState {
   };
 }
 
+const ref = { projectDir: '/unused', sessionId: 'session-1' };
+
 describe('resume migration boundary', () => {
   it('accepts any open v4 run and refuses a closed one', () => {
     const state = resumableState();
 
-    expect(() => assertResumableState(state, 'session-1')).not.toThrow();
-    expect(() => assertResumableState({ ...state, phase: 'idle' }, 'session-1')).not.toThrow();
+    expect(() => assertResumableState(state, ref, '--plain')).not.toThrow();
+    expect(() => assertResumableState({ ...state, phase: 'idle' }, ref, '--plain')).not.toThrow();
     expect(() =>
-      assertResumableState({ ...state, phase: 'complete', reviewStatus: 'passed' }, 'session-1'),
+      assertResumableState({ ...state, phase: 'complete', reviewStatus: 'passed' }, ref, '--plain'),
     ).toThrow(/Run session-1 is closed \(complete\); nothing to resume\./);
     expect(() =>
       assertResumableState(
         { ...state, closed: { at: '2026-09-01T00:00:00.000Z', as: 'ended' } },
-        'session-1',
+        ref,
+        '--plain',
       ),
     ).toThrow(/Run session-1 is closed \(ended\); nothing to resume\./);
   });
@@ -55,7 +58,7 @@ describe('resume migration boundary', () => {
         opts: { plain: true },
       }),
     ).rejects.toThrow(
-      'Run session-1 is ready to apply.\nApply with: splitbrief continue session-1 --action apply\nDiscard with: splitbrief continue session-1 --action discard',
+      'Run session-1 is ready to apply.\nApply with: splitbrief continue session-1 --project /unused --action apply --plain\nDiscard with: splitbrief continue session-1 --project /unused --action discard --plain',
     );
   });
 
@@ -71,7 +74,7 @@ describe('resume migration boundary', () => {
       external: { recovery },
     });
 
-    expect(() => assertResumableState(state, 'session-1')).not.toThrow();
+    expect(() => assertResumableState(state, ref, '--plain')).not.toThrow();
 
     const prepareExecution = vi.fn(
       async (_input: PrepareExecutionInput) => ({ kind: 'aborted' }) as const,
@@ -116,6 +119,6 @@ it('names apply-as-is for a headless resume of an accepted run', async () => {
   await expect(
     resumeSavedSession({ projectDir: '/unused', sessionId: 'sess-1', state, opts: { json: true } }),
   ).rejects.toThrow(
-    'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --action apply-as-is\nDiscard with: splitbrief continue sess-1 --action discard',
+    'Run sess-1 is ready to apply.\nApply with: splitbrief continue sess-1 --project /unused --action apply-as-is --json\nDiscard with: splitbrief continue sess-1 --project /unused --action discard --json',
   );
 });

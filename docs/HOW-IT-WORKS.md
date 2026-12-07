@@ -249,7 +249,7 @@ Every workflow run produces files on disk under `.splitbrief/sessions/<id>/`:
 
 **`reverted/<stamp>/`** — the bytes SPLITBRIEF replaced when it reverted files in the checkout in checkout mode: a denied hook, a denied protected write, an exhausted brief or an interrupted brief on restart. A symlink is saved as a link. The revert's warning names the folder.
 
-**On interrupt** (SIGINT, SIGTERM or SIGHUP), `withSignalHandlers()` runs `shutdownWorkflow()`: it kills all child processes and saves the current state to `state.json`. An interrupt releases ownership for the session. Continue later with `splitbrief continue <session-id>` when the saved state is resumable.
+**On interrupt** (SIGINT, SIGTERM or SIGHUP), `withSignalHandlers()` runs `shutdownWorkflow()`: it kills all child processes and saves the current state to `state.json`. An interrupt releases ownership for the session. Use the printed restart command to continue from any folder. A headless restart command keeps the output mode.
 
 **Collectable orphan directories.** A session directory that never started — a crash or abort after `readiness.json` landed and before the run wrote its lockfile — holds nothing but `readiness.json`, or nothing at all. A directory with exactly that content (or empty) is **collectable**; `pruneOrphanSessions` applies the recognition rule. A directory holding any other artifact — a lockfile, an ownership marker, or anything else — is never collectable.
 
@@ -277,7 +277,7 @@ In the TUI, the run loop settles at rest on the same screen and re-reads its `Ru
 
 ## Continue
 
-`splitbrief resume` and `splitbrief continue` resolve a session by ID or numeric alias, or use the default selection. The default starts with `.splitbrief/active` and falls back to the newest saved open run.
+`splitbrief resume` and `splitbrief continue` resolve a session by ID or numeric alias, or use the default selection. Use `--project <dir>` to select a project from another folder. The default starts with `.splitbrief/active` and falls back to the newest saved open run.
 
 The CLI loads `state.json` through `loadState()` and checks the following conditions before continuing:
 
@@ -299,7 +299,7 @@ The orchestrator then publishes `workflow_resumed` and picks up at the step `res
 
 **`splitbrief spec <feature>`** -- runs the planning session and exits without implementation. It writes `plan.json`, `plan.md` and `tasks.md`. In a terminal it reads one line of answers to the planner's questions; without a TTY every question takes its default. Because the command never implements, the plan card does not apply to it.
 
-**`splitbrief continue [session-id-or-number]`** also accepts explicit recovery and Apply actions.
+**`splitbrief continue [session-id-or-number]`** also accepts explicit recovery and Apply actions. Commands printed for those actions include the project, action and output mode.
 
 ---
 

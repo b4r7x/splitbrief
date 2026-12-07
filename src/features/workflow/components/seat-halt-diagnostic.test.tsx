@@ -22,7 +22,7 @@ const firstLine = 'HTTP 401 Unauthorized.';
 const scopes = `${firstLine} Requested scopes: projects/team-0/read, projects/team-1/read, projects/team-2/read, projects/team-3/read`;
 const hint = 'Signed out of Custom Shell. Re-authenticate the Custom Shell runner, then retry.';
 const recommended = 'Recommended: retry-same-worker';
-const command = 'splitbrief continue saved-run --action retry';
+const command = 'splitbrief continue saved-run --project /project --action retry';
 
 function expectedQuote(id: string, width: number): string {
   if (id === 'short') return `${prefix}${firstLine} Sign in again.`;
@@ -80,6 +80,8 @@ it.each(
   let stderr = '';
   try {
     emitRecoveryAndFailIfPending({
+      projectDir: '/project',
+      plain: surface.kind === 'plain',
       state: { ...createInitialState('example'), pendingRecovery: issue },
       sessionId: 'saved-run',
       reviewNone: false,
@@ -97,14 +99,14 @@ it.each(
       message: hint,
       providerMessage: words,
       recommendedAction: 'retry-same-worker',
-      resumeCommand: command,
+      resumeCommand: `${command} --json`,
     });
   } else {
     expect(stderr.split('\n')).toEqual([
       `Seat down (runner-unauthenticated): ${hint}`,
       expectedQuote(id, 80),
       recommended,
-      `Continue with: ${command} [--plain|--json]`,
+      `Continue with: ${command} --plain`,
     ]);
   }
 });

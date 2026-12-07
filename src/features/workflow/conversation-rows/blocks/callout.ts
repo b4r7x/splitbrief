@@ -1,7 +1,8 @@
 import type { CheckoutStartNotice } from '../../../../core/schemas/readiness.js';
+import { publicationRecord, type Publication } from '../../../../utils/display-text/publication.js';
 import { foldRow } from '../fold-row.js';
 import { compositeBlock, rowsBlock } from './compose.js';
-import { prepareCardRows } from '../row-format/card-block.js';
+import { prepareCardRows, type CardBodyLineInput } from '../row-format/card-block.js';
 import type { ConversationRowBlock, ConversationRowTone } from '../types.js';
 
 export type CalloutSeverity = 'error' | 'warning' | 'info';
@@ -11,18 +12,15 @@ export function calloutRowsBlock(input: {
   label: string;
   /** A dim note beside the label, such as the clock a halt's quota comes back on. */
   meta?: string | undefined;
-  value: string | undefined;
+  value: string | Publication | undefined;
   width: number;
   severity: CalloutSeverity;
 }): ConversationRowBlock | null {
   const tone: ConversationRowTone = input.severity;
-  const bodyLines =
-    input.value === undefined || input.value.length === 0
+  const bodyLines: CardBodyLineInput[] =
+    input.value === undefined || String(input.value).length === 0
       ? []
-      : ([{ text: input.value, tone: 'textDim' }] satisfies {
-          text: string;
-          tone: ConversationRowTone;
-        }[]);
+      : [publicationRecord({ text: input.value, tone: 'textDim' as const })];
   // The callout rows lead with the colored rule (`rowLeading` maps the callout kinds to `│ `), so
   // their kinds go in: `prepareCardRows` sizes the header and body from the leading those kinds
   // render with, and a card's budget would overrun the row by the rule's two cells.

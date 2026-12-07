@@ -1,4 +1,4 @@
-import { MOVED_PROJECT_ACTION, movedProjectPath } from '../../../core/sessions/moved-project.js';
+import { MOVED_PROJECT_ACTION } from '../../../core/sessions/moved-project.js';
 import { recoveryHaltLabel, haltOf } from '../../../core/recovery/halt.js';
 import { statusLeavesWordsUnread } from '../../../core/recovery/typed-words.js';
 import type { ViewSeatWait } from '../../../core/run-view/reduce.js';
@@ -108,6 +108,8 @@ export function openRunByline(
     /** The run view's `failure`: the message of the error the run stopped on. */
     failure: string | null;
     continuable: boolean;
+    /** Whether the run's recorded project folder differs from the folder currently open. */
+    projectMoved?: boolean | undefined;
     now: number;
     apply?: ApplyByline | undefined;
     /** The Apply as is confirmation is open, so its two rows are the only ones on the screen. */
@@ -146,7 +148,12 @@ export function openRunByline(
     return actionByline({
       reason: [
         {
-          text: status.override ? 'Ready to apply as is' : 'Ready to apply',
+          text:
+            status.acceptedBy === 'user'
+              ? 'Accepted by you'
+              : status.override
+                ? 'Ready to apply as is'
+                : 'Ready to apply',
           tone: stateTone(status.override ? 'attention' : 'running'),
         },
       ],
@@ -162,7 +169,7 @@ export function openRunByline(
     return actionByline({ reason: null, action: HOME_AGAIN });
   }
   if (!input.continuable) {
-    if (movedProjectPath(input.failure) !== undefined)
+    if (input.projectMoved === true)
       return actionByline({ reason: null, action: MOVED_PROJECT_ACTION });
     return actionByline(UNREADABLE_BYLINE);
   }

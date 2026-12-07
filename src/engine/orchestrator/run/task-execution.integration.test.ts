@@ -1628,13 +1628,14 @@ describe('runTasksAndReview', () => {
     });
     expect(accepted.ok).toBe(true);
     if (!accepted.ok) throw new Error(accepted.message);
-    expect(accepted.state.reviewStatus).toBe('failed');
+    expect(accepted.state.reviewStatus).toBe('accepted');
     expect(accepted.state.acceptedAsIs).toBeDefined();
     expect(
       deriveRunStatus({ reviewNone: false, state: accepted.state, liveness: 'not-alive' }),
     ).toEqual({
       kind: 'closed',
       as: 'complete',
+      acceptedBy: 'user',
     });
   });
 

@@ -80,6 +80,8 @@ If the planner cannot proceed, read its reason in **Needs you**. The panel offer
 
 ### Final review by the review seat
 
+After three fix rounds, you choose whether to spend another. The question shows the open findings, criteria and patch size. You can approve one round, keep fixing until review passes, or end the run. When the review offers **Accept as is**, the result records your acceptance and keeps the open findings.
+
 REVIEW reads the completed change, the plan and the check results. The planner reviews unless you configure a separate reviewer. Set `workflow.review: task` for brief reviews during the build as well as a final review.
 
 The plan names project checks for the final review. The review marks failures it can match at the run base as pre-existing. A reviewer can write fix briefs for open findings. Read the verdict, findings and check results before you apply the work.
@@ -200,13 +202,13 @@ When the run stops at **Needs you** or **Seat down**, read the cause and choose 
 
 Set the seat's fallback in Settings › Fallback, or write it in `.splitbrief/config.yaml` using [Configuration §fallback](./CONFIGURATION.md#fallback).
 
-**Resume/headless.** `splitbrief resume` shows pending recovery before any planner or implementer call. Headless JSON runs emit `recovery_required` with reason, task/files, available actions, and recommendation, then exit non-zero; both headless renderings print the recommended action and the exact `splitbrief continue <session> --action …` line to stderr. `continue --action <skip|retry|restore|switch-seat:<tool>[:<model>][@<word>]|accept-as-is>` answers a pending recovery without a TUI. These five actions need a pending recovery. `accept-as-is` answers a halt that offers Accept as is, and `--action apply-as-is` then applies the accepted run ([Accept as is](#accept-as-is)). `--action end-run` closes an open run, with or without a pending recovery, as End run does on the run screen. End run and Discard refuse an unfinished Apply: restore or retry Apply first. A run ready to apply closes `discarded` and keeps `run.patch`. `restore` takes `restore-backup` and answers only an `apply-partial` halt. `--on-seat-down halt|switch` on `start`, `resume` and `continue` decides whether a declared `fallback` moves a seat on a seat-down halt ([Seat down](./FEATURES.md#seat-fallback)).
+**Resume/headless.** `splitbrief resume` shows pending recovery before any planner or implementer call. A headless run with a pending recovery prints the recommended command on stderr and exits non-zero. The command names the run and project. A retry keeps `--plain` or `--json`. A terminal decision opens the panel, and the next line gives the instruction. In JSON, `recovery_required` includes the command, reason, task, files and available actions. `accept-as-is` answers a halt that offers Accept as is, and `--action apply-as-is` then applies the accepted run ([Accept as is](#accept-as-is)). `--action end-run` closes an open run, with or without a pending recovery, as End run does on the run screen. End run and Discard refuse an unfinished Apply: restore or retry Apply first. A run ready to apply closes `discarded` and keeps `run.patch`. `restore` takes `restore-backup` and answers only an `apply-partial` halt. `--on-seat-down halt|switch` on `start`, `resume` and `continue` decides whether a declared `fallback` moves a seat on a seat-down halt ([Seat down](./FEATURES.md#seat-fallback)).
 
 ### Accept as is
 
-If final review fails, choose **Accept as is** only when you want to keep the result with its findings and failed checks. Enter your reason. In an isolated run, Apply asks you to confirm again before it writes. Resolve any blocking Apply conflict first.
+If final review fails, choose **Accept as is** only when you want to keep the result with its findings and failed checks. Your acceptance stays with the open findings. In an isolated run, Apply asks you to confirm again before it writes. Resolve any blocking Apply conflict first.
 
-For scripts, use `splitbrief continue <session> --action accept-as-is`, then `splitbrief continue <session> --action apply-as-is`. See [continue](./CLI-REFERENCE.md#splitbrief-continue).
+In a script, use the offered **Accept as is** command. To apply the accepted workspace changes, use the subsequent Apply command. See [continue](./CLI-REFERENCE.md#splitbrief-continue).
 
 ### Apply, discard and undo
 
@@ -370,7 +372,7 @@ Plain commands (`status`, `spec`, `review`, snapshot diffs, the crash line) do n
 | `post_validation` | After a brief's checks ran |
 | `pre_escalation` | Before the planner's consult; a denial raises `retry-exhausted` |
 | `on_error` | Any unrecoverable engine error |
-| `on_halt` | A recovery issue is raised — carries `sessionId`, `taskId`, `reason`, `recommendedAction` and the `resumeCommand` step that carries the run on |
+| `on_halt` | A recovery issue is raised — carries `sessionId`, `taskId`, `reason`, `recommendedAction` and the full `resumeCommand` for the project. Headless actions from the run screen use `--json`. Terminal decisions open the panel |
 | `on_complete` | `workflow_complete` event |
 
 ```yaml
@@ -409,11 +411,13 @@ splitbrief doctor [--json] [--probe-seat <plan|build|review>]
 
 Continue an open run from its saved step, inspect a closed run, or watch a run another terminal drives. A ready run opens at its result menu in an interactive terminal. After the other process exits, you can press Enter to continue the run. See [run status](./MENTAL-MODEL.md#sessions-and-persistence) and [CLI options](./CLI-REFERENCE.md#splitbrief-resume).
 
+Inside the project, you can type the shorter commands.
+
 ```bash
 splitbrief resume                                  # the default run
 splitbrief continue 2026-05-01-add-auth             # a named run
-splitbrief continue --action retry --json           # answer its halt, headlessly
-splitbrief continue --action end-run                # close it instead
+splitbrief continue --action retry --json           # answer the default run’s halt
+splitbrief continue --action end-run                # close the default run
 ```
 
 For backends without native session resume, the planner context is rebuilt from `session.jsonl`.

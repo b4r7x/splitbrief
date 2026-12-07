@@ -89,7 +89,12 @@ function startedAtMs(startedAt: string | null): number {
  * The row a derived status produces. A complete row carries its summary by
  * contract; a closed run whose summary never reached disk reads as ended.
  */
-export function rowFor(base: SessionRowBase, status: RunStatus, summary: Summary | null): Session {
+export function rowFor(
+  identity: SessionRowBase,
+  status: RunStatus,
+  summary: Summary | null,
+): Session {
+  const base = 'acceptedBy' in status ? { ...identity, acceptedBy: status.acceptedBy } : identity;
   if (status.kind === 'closed') {
     if (status.as === 'applied' || status.as === 'undone') {
       return summary !== null
@@ -117,6 +122,7 @@ export function rowFor(base: SessionRowBase, status: RunStatus, summary: Summary
 // ledger are not on the row, so a listing never pays to read them.
 const LISTING_DEPS: RunRecordDeps = {
   ...defaultRunRecordDeps(),
+  readRetainedProjectDir: () => null,
   readLedger: () => null,
   readCheckpoint: () => null,
 };

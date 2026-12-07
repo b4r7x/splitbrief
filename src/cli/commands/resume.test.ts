@@ -197,7 +197,7 @@ describe('resume command', () => {
 
     expect(error.exitCode).toBe(1);
     expect(error.message).toContain(
-      `Continue with: splitbrief continue ${sessionId} --action skip [--plain|--json]`,
+      `Continue with: splitbrief continue ${sessionId} --project ${tmp} --action skip --plain`,
     );
     expect(resumeRuns).toHaveLength(0);
   });

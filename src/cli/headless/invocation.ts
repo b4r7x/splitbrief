@@ -1,6 +1,6 @@
 import type { ReadinessReportJson } from '../../core/readiness/json.js';
 import { readRunOwner } from '../../core/sessions/run/record-io.js';
-import { deriveRunStatus } from '../../core/sessions/run/status.js';
+import { deriveRunStatus, runReviewStatus } from '../../core/sessions/run/status.js';
 import { loadOwnerWorkflowState } from '../../core/state/resume-hydration.js';
 import type { SessionRef } from '../../core/types/session-ref.js';
 import {
@@ -38,7 +38,7 @@ function resultStatus(ref: SessionRef): Pick<Result, 'status' | 'reviewStatus'> 
     const status = deriveRunStatus({ state, liveness, reviewNone: false });
     return {
       status: status.kind === 'open' ? { kind: 'open' } : status,
-      reviewStatus: state.reviewStatus,
+      reviewStatus: runReviewStatus(state),
     };
   } catch (cause) {
     warnError('Could not read the saved run status', cause);

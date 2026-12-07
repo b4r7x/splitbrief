@@ -175,6 +175,7 @@ describe.each(SEATS)('a $kind seat reads one name on every surface', (seat) => {
     const byline = deriveLiveStatus({
       phase: 'final-review',
       briefCut: false,
+      awaitsConsult: false,
       status: 'running',
       cancelled: false,
       startedAt: 800,

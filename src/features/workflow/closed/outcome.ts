@@ -36,6 +36,7 @@ export function outcomeMarker(
       if (view.applyUndo !== null)
         return { glyph: 'statusCancelled', tone: stateTone('attention') };
       return { glyph: 'stageDone', tone: stateTone('passed') };
+    case 'accepted':
     case 'complete':
       return { glyph: 'stageDone', tone: stateTone('passed') };
     case 'needs-attention':
@@ -115,12 +116,20 @@ function outcomeSegments(view: SummaryView): OutcomeSpan[][] {
 /** The one word a run somebody closed ends on; the rail wears the same cancel mark. */
 const ENDED_LEAD = 'Ended';
 
-function settledSegments(view: SummaryView, kind: 'complete' | 'needs-attention'): OutcomeSpan[][] {
+function settledSegments(
+  view: SummaryView,
+  kind: 'accepted' | 'complete' | 'needs-attention',
+): OutcomeSpan[][] {
   const failed = view.briefs.failed;
   return [
     [
       {
-        text: kind === 'complete' ? 'Complete' : 'Needs attention',
+        text:
+          kind === 'accepted'
+            ? 'Accepted by you'
+            : kind === 'complete'
+              ? 'Complete'
+              : 'Needs attention',
         tone: outcomeMarker(view).tone,
       },
     ],

@@ -34,8 +34,12 @@ export type RunStatus =
       /** REVIEW None is on: no seat reviews this run, and a pass at its review step runs none. */
       reviewNone?: true;
     }
-  | { kind: 'ready-to-apply'; override: boolean }
-  | { kind: 'closed'; as: 'complete' | 'ended' | 'applied' | 'undone' | 'discarded' };
+  | { kind: 'ready-to-apply'; override: boolean; acceptedBy?: 'user' }
+  | {
+      kind: 'closed';
+      as: 'complete' | 'ended' | 'applied' | 'undone' | 'discarded';
+      acceptedBy?: 'user';
+    };
 
 /** An open run whose process went away mid-step, so nothing recorded where or why it stopped. */
 export function processWentAway(status: RunStatus): boolean {
@@ -138,10 +142,25 @@ export function afterLastBrief(state: WorkflowState, reviewNone: boolean, cycle:
     : { kind: 'completion' };
 }
 
+export function runReviewStatus(state: WorkflowState): WorkflowState['reviewStatus'] {
+  // Before the accepted outcome existed, a user acceptance kept the failed review status.
+  if (
+    state.phase === 'complete' &&
+    state.reviewStatus === 'failed' &&
+    state.pendingRecovery === undefined &&
+    state.acceptedAsIs !== undefined &&
+    state.acceptedAsIs.by !== 'planner'
+  ) {
+    return 'accepted';
+  }
+  return state.reviewStatus;
+}
+
 /** The review of a finished run needs no more answers: it passed, was accepted as is, or REVIEW is None. */
 function reviewSettled(state: WorkflowState): boolean {
   return (
     state.reviewStatus === 'passed' ||
+    state.reviewStatus === 'accepted' ||
     state.reviewStatus === 'none' ||
     state.acceptedAsIs !== undefined
   );
@@ -200,9 +219,11 @@ export function deriveRunStatus(
   }>,
 ): RunStatus {
   const { state } = input;
+  const accepted = runReviewStatus(state) === 'accepted';
+  const decision = accepted ? { acceptedBy: 'user' as const } : {};
   if (state.closed !== undefined) {
     const undone = state.closed.as === 'applied' && state.applied?.undone !== undefined;
-    return { kind: 'closed', as: undone ? 'undone' : state.closed.as };
+    return { kind: 'closed', as: undone ? 'undone' : state.closed.as, ...decision };
   }
   if (
     state.phase === 'complete' &&
@@ -210,7 +231,7 @@ export function deriveRunStatus(
     state.pendingRecovery === undefined &&
     (state.workspace === undefined || state.workspace.kind === 'checkout')
   ) {
-    return { kind: 'closed', as: 'complete' };
+    return { kind: 'closed', as: 'complete', ...decision };
   }
   if (input.liveness === 'alive') return { kind: 'running' };
   if (
@@ -219,7 +240,11 @@ export function deriveRunStatus(
     state.interruptedStep === undefined &&
     !applyUnfinished(state)
   ) {
-    return { kind: 'ready-to-apply', override: state.reviewStatus === 'failed' };
+    return {
+      kind: 'ready-to-apply',
+      override: accepted || state.reviewStatus === 'failed',
+      ...decision,
+    };
   }
 
   const open = (stop: StopReason): RunStatus => {

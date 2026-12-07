@@ -70,10 +70,9 @@ function haltOnManyFiles(ref: SessionRef, first: RecoveryIssue): void {
   saveState(ref, { ...state, pendingRecovery: issue });
   publishRecoveryPrompted(
     { bus: createRecoveryBus({ ...ref, sink: addTuiEvent }), phase: state.phase },
-    ref.sessionId,
+    ref,
     issue,
     resumeStep(state, false),
-    false,
   );
 }
 

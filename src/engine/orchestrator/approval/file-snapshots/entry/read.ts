@@ -2,7 +2,7 @@ import type { SessionRef } from '../../../../../core/types/session-ref.js';
 import { isGeneratedToolFile } from '../../../../runners/internal-state.js';
 import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
 import { constants, type Stats } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   assertPathConfined,
   pathConfinementError,
@@ -179,9 +179,24 @@ export async function readRunEntryForDiff(
 export async function readChangeEntryForDiff(
   projectDir: string,
   relativePath: string,
+  comparison: 'strict' | 'run-base' = 'strict',
 ): Promise<ChangeEntry> {
+  if (comparison === 'run-base') {
+    assertPathConfined(relativePath, projectDir);
+    const parents = relative(projectDir, resolve(projectDir, relativePath)).split(sep).slice(0, -1);
+    let ancestor = '';
+    for (const parent of parents) {
+      ancestor = join(ancestor, parent);
+      const entry = await lstatConfinedEntry(projectDir, ancestor);
+      if (entry?.stat.isSymbolicLink()) return { kind: 'absent' };
+      if (!entry?.stat.isDirectory()) break;
+    }
+  }
   const entry = await observeChangeEntry(projectDir, relativePath);
-  return entry.kind === 'blocked' ? { kind: 'absent' } : readObservedChangeEntry(entry);
+  if (entry.kind === 'blocked' || (entry.kind === 'directory' && comparison === 'run-base')) {
+    return { kind: 'absent' };
+  }
+  return readObservedChangeEntry(entry);
 }
 
 export async function captureChangeBlocker(

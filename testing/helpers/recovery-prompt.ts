@@ -29,7 +29,7 @@ export const baseIssue: RecoveryIssue = {
 };
 
 export function recoveryMenuText(action: RecoveryAction, issue: RecoveryIssue): string {
-  const row = recoveryMenuRow(action, issue, false, false);
+  const row = recoveryMenuRow(action, issue, false);
   return [row.name, row.description].filter(Boolean).join(' · ');
 }
 

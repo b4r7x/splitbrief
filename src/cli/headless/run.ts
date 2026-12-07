@@ -1,3 +1,4 @@
+import { headlessFlag } from '../../core/recovery/resume-command.js';
 import { configuredReviewerRunner } from '../../core/config/accessors/reviewer-runner.js';
 import type { CLIOverrides } from '../../core/config/runtime/overrides/schema.js';
 import { resolveReviewCadence } from '../../core/config/runtime/resolve.js';
@@ -218,7 +219,7 @@ async function runHeadlessPasses(options: RunHeadlessOptions, signal: AbortSigna
       state !== null &&
       deriveRunStatus({ state, liveness: 'not-alive', reviewNone: false }).kind === 'open'
     )
-      writeRunStopped(sessionId);
+      writeRunStopped(ref, headlessFlag(run.plain));
     return;
   }
 
@@ -226,13 +227,12 @@ async function runHeadlessPasses(options: RunHeadlessOptions, signal: AbortSigna
   await publishHandoffNotice(run, finalState);
   emitRecoveryAndFailIfPending({
     state: finalState,
-    sessionId,
+    ...ref,
     reviewNone: resolveReviewCadence(options.prepared.config) === 'none',
-    writeRecord: run.writeRecord,
+    plain: run.plain,
   });
-  // A review accepted as is keeps its failed verdict: the run is ready to apply or closed, and the
-  // exit still says the review failed.
-  const ready = emitReadyToApply(finalState, sessionId, run.writeRecord);
+  // A planner override can be ready to apply while its review still fails.
+  const ready = emitReadyToApply(finalState, ref, headlessFlag(run.plain), run.writeRecord);
   failIfFinalReviewFailed(finalState, projectDir, sessionId, run.writeRecord);
   if (ready) return;
   const status =

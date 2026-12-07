@@ -1,5 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { STATE_FILE, sessionDir } from '../../core/paths.js';
+import type { RetainedWorkspace } from '../../core/schemas/retained-workspace.js';
+import { readRunRecord } from '../../core/sessions/run/record-io.js';
+import { boundEngineEventForConsumer } from '../../engine/events/bound.js';
 import { retentionError } from '../../engine/orchestrator/isolation/retention.js';
+import { projectEventForTuiEventLog } from '../../stores/workflow/events/project.js';
+import { publishTerminalDiagnostic } from '../../utils/display-text/diagnostic.js';
+import { errorText, toErrorMessage } from '../../utils/format/errors.js';
+import { publication, publicationRecord } from '../../utils/display-text/publication.js';
+import { DEFAULT_REDACTION_MARKER } from '../../utils/redact/secrets.js';
+import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { layoutWorkflowFeedback } from './components/feedback-row.js';
+import { eventRowBlock } from './conversation-rows/event-rows/dispatch.js';
+import { movedProjectMessage } from '../../core/sessions/moved-project.js';
+import { feedbackStore } from '../../stores/ui/feedback.js';
 import { makeRunRecord } from '#testing/helpers/factories/run-record.js';
 import { makeWorkflowState } from '#testing/helpers/factories/workflow-state.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -352,7 +368,11 @@ describe('a run whose Apply is running', () => {
 });
 
 function reviewNoneAtRest(state: WorkflowState, reviewNone = true): RunRecord {
+  const projectDir = state.workspace?.kind === 'checkout' ? state.workspace.path : undefined;
   return makeRunRecord({
+    ...(projectDir !== undefined && {
+      ref: { projectDir, sessionId: '2026-09-14-feature' },
+    }),
     status: deriveRunStatus({ reviewNone, state, liveness: 'not-alive' }),
     hydration: { kind: 'loaded', state },
   });
@@ -798,4 +818,177 @@ it('takes commands only after Continue finds that the project moved', () => {
     },
   });
   expect(atRestComposer(record)).toMatchObject({ commandsOnly: true, continuable: false });
+});
+
+it('allows continuation again once the project returns to the original folder', () => {
+  const original = '/projects/original';
+  const step = { kind: 'brief', taskId: taskId('T002'), attempt: 0 } as const;
+  const record = makeRunRecord({
+    ref: { projectDir: original, sessionId: 'moved' },
+    status: { kind: 'open', stop: { kind: 'stopped', on: { kind: 'failed' } }, resumeAt: step },
+    hydration: {
+      kind: 'loaded',
+      state: makeWorkflowState({
+        phase: 'implementing',
+        workspace: { kind: 'checkout', path: original, base: { snapshotId: 'base', head: null } },
+        lastFailure: {
+          step,
+          message: retentionError.moved(original).message,
+          at: '2026-10-11T00:00:00.000Z',
+        },
+      }),
+    },
+  });
+  expect(atRestComposer(record)).toMatchObject({ commandsOnly: false, continuable: true });
+});
+
+describe('moved-project composer and screen display with secret-shaped folder names', () => {
+  const sessionId = '2026-12-08-at-rest-moved';
+  let rootDir = '';
+
+  afterEach(() => {
+    feedbackStore.reset();
+    if (rootDir !== '') cleanupTempDir(rootDir);
+    rootDir = '';
+  });
+
+  function writeRetained(
+    projectDir: string,
+    originalDir: string,
+    kind: 'worktree' | 'staged-copy',
+  ): void {
+    const retained: RetainedWorkspace = {
+      version: 1,
+      retained: true,
+      projectDir: originalDir,
+      sessionId,
+      owner: { runId: sessionId, buildSeat: 'b'.repeat(64) },
+      location:
+        kind === 'worktree'
+          ? { kind: 'worktree' }
+          : {
+              kind: 'staged-copy',
+              leaf: 'stage-fedcba9876543210fedcba9876543210',
+              rootDirectory: { dev: 1, ino: 2, birthtimeMs: 3 },
+            },
+      directory: { dev: 1, ino: 4, birthtimeMs: 5 },
+      snapshot: { head: '', files: [], dirtyFileContents: {} },
+      targetFiles: {},
+    };
+    writeFileSync(
+      join(sessionDir(projectDir, sessionId), 'retained-workspace.json'),
+      JSON.stringify(retained),
+    );
+  }
+
+  it.each([
+    { kind: 'checkout' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'checkout' as const, folder: 'Bearer Foundation' },
+    { kind: 'worktree' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'worktree' as const, folder: 'Bearer Foundation' },
+    { kind: 'staged-copy' as const, folder: 'sk-learn-classification-examples' },
+    { kind: 'staged-copy' as const, folder: 'Bearer Foundation' },
+  ])(
+    'blocks continuation while moved and allows it again once restored for $kind $folder with a real formatted receipt',
+    ({ kind, folder }) => {
+      rootDir = realpathSync(createTempDir('at-rest-moved-'));
+      const originalDir = join(rootDir, folder);
+      const movedDir = join(rootDir, 'moved-project');
+      const step = { kind: 'brief', taskId: taskId('T001'), attempt: 0 } as const;
+      mkdirSync(sessionDir(originalDir, sessionId), { recursive: true });
+      const workspacePath =
+        kind === 'checkout'
+          ? originalDir
+          : kind === 'worktree'
+            ? join(rootDir, 'wt')
+            : join(
+                sessionDir(originalDir, sessionId),
+                'stage-fedcba9876543210fedcba9876543210',
+                'workspace',
+              );
+      const receipt = toErrorMessage(retentionError.moved(originalDir));
+      const state = makeWorkflowState({
+        phase: 'implementing',
+        workspace: { kind, path: workspacePath, base: { snapshotId: 'base', head: null } },
+        lastFailure: { step, message: receipt, at: '2026-12-08T00:00:00.000Z' },
+      });
+      writeFileSync(join(sessionDir(originalDir, sessionId), STATE_FILE), JSON.stringify(state));
+      if (kind !== 'checkout') writeRetained(originalDir, originalDir, kind);
+
+      renameSync(originalDir, movedDir);
+      const movedRecord = readRunRecord({ projectDir: movedDir, sessionId }, false);
+      expect(atRestComposer(movedRecord)).toMatchObject({
+        commandsOnly: true,
+        continuable: false,
+      });
+
+      renameSync(movedDir, originalDir);
+      const restoredRecord = readRunRecord({ projectDir: originalDir, sessionId }, false);
+      expect(atRestComposer(restoredRecord)).toMatchObject({
+        commandsOnly: false,
+        continuable: true,
+      });
+    },
+  );
+
+  it.each(['sk-learn-classification-examples', 'Bearer Foundation'])(
+    'keeps %s whole on error callouts and feedback notices while masking adjacent credentials',
+    (folder) => {
+      const originalDir = `/Users/example/work/${folder}`;
+      const expected = `This run started in ${originalDir}. Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.`;
+      const credential = 'Bearer mF_9.B5f-4.1JqM';
+      const masked = `Bearer ${DEFAULT_REDACTION_MARKER}`;
+
+      const firstPass = publishTerminalDiagnostic(
+        publication(`${credential}\n`, errorText(retentionError.moved(originalDir))),
+        { preserveLineBreaks: true },
+      );
+      const bounded = boundEngineEventForConsumer(
+        publicationRecord({
+          type: 'error' as const,
+          ts: 1,
+          phase: 'implementing' as const,
+          message: firstPass,
+        }),
+        'tui',
+      );
+      const projected = projectEventForTuiEventLog(bounded);
+      expect(projected?.type).toBe('error');
+      const block =
+        projected === null
+          ? null
+          : eventRowBlock({
+              event: projected,
+              globalIndex: 0,
+              ctx: {
+                width: 200,
+                viewportRows: 40,
+                streaming: { active: false, taskId: null, lines: [] },
+              },
+              expanded: false,
+            });
+      const renderedCallout =
+        block
+          ?.createRows(0, block.rowCount)
+          .map((row) => row.segments.map((segment) => segment.text).join(''))
+          .join('\n') ?? '';
+      expect(renderedCallout).toContain(expected);
+      expect(renderedCallout).toContain(masked);
+      expect(renderedCallout).not.toContain(credential);
+
+      const notice = layoutWorkflowFeedback(
+        publicationRecord({
+          message: publication(`${credential}\n`, movedProjectMessage(originalDir)),
+          severity: 'error' as const,
+        }),
+        200,
+        null,
+        5,
+      );
+      const renderedNotice = notice?.layout.rows.map((row) => row.text).join('\n') ?? '';
+      expect(renderedNotice).toContain(expected);
+      expect(renderedNotice).toContain(masked);
+      expect(renderedNotice).not.toContain(credential);
+    },
+  );
 });

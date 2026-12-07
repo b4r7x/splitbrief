@@ -1080,6 +1080,19 @@ function excludesAll(...markers: readonly string[]): CheckpointPredicate {
   return ({ output }) => markers.every((marker) => !output.includes(marker));
 }
 
+const betweenCallsBothSurfaces: CheckpointPredicate = (context) => {
+  const lines = stripAnsiStyles(context.output)
+    .split('\n')
+    .filter((line) => line.trim().length > 0);
+  const header = lines.slice(0, 4).join('\n');
+  const byline = lines.at(-1) ?? '';
+  return (
+    includesAll('Between calls')(context) &&
+    header.includes('Between calls') &&
+    byline.includes('Between calls')
+  );
+};
+
 // The fold of a closed run's summary counts what the record adds, and names the activity key.
 const SUMMARY_FOLD = /\+\d+ briefs?\b.* · ctrl\+o/u;
 
@@ -1336,6 +1349,7 @@ const checkpointPredicates = [
       includesTranscript('split into T904, T905')(context) &&
       excludesAll('passed · attempt', 'failed · attempt')(context),
   ],
+  [checkpointId('build-consult-answered'), includesAll()],
   [
     checkpointId('build-consult-guided'),
     (context) =>
@@ -1345,13 +1359,13 @@ const checkpointPredicates = [
   [
     checkpointId('build-consult-continued'),
     (context) =>
-      includesAll('Between calls', 'Implementing…')(context) &&
-      excludesAll('Waiting for the consult answer')(context),
+      betweenCallsBothSurfaces(context) &&
+      excludesAll('Waiting for the consult answer', 'Implementing…')(context),
   ],
   [
     checkpointId('build-checks-continued'),
     (context) =>
-      includesAll('Between calls', 'Implementing…')(context) && excludesAll('Validating…')(context),
+      betweenCallsBothSurfaces(context) && excludesAll('Validating…', 'Implementing…')(context),
   ],
   [checkpointId('build-brief-check'), includesAll('T901 check K2', 'read after its checks')],
   [checkpointId('build-brief-check-own-id'), includesAll('Check T901-K2', 'read after its checks')],
@@ -2727,6 +2741,7 @@ const checkpointPredicates = [
   ],
   [checkpointId('recovery-slash-list'), includesAll('/skills', 'tab fill')],
   [checkpointId('review-failed'), includesAll(WORKFLOW_FIXTURE_TEXT.reviewFailed, 'Accept as is')],
+  [checkpointId('review-fix-question'), includesAll('One more fix round')],
   [checkpointId('review-fix-again'), recoveryRows(['Recovery  Review again', 'continued'])],
   [
     checkpointId('review-unverified'),

@@ -107,9 +107,7 @@ describe('recovery EventBus boundary', () => {
         type: 'event',
         data: expect.objectContaining({
           type: 'recovery_prompted',
-          resumeCommand: expect.stringMatching(
-            /^splitbrief continue run:[a-f0-9]{64}, then choose Retry/,
-          ),
+          resumeCommand: expect.stringMatching(/^splitbrief continue run:[a-f0-9]{64}$/),
         }),
       },
     ]);

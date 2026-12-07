@@ -9,8 +9,8 @@ import { SPLITBRIEF_IDENTITY } from '../core/identity.js';
  * buy a planner call on the first keystroke of muscle memory.
  */
 const RETIRED_COMMANDS: Readonly<Record<string, string>> = {
-  attach: 'sessions now run in the foreground — use `splitbrief continue <id>`',
-  detach: 'sessions now run in the foreground — use `splitbrief continue <id>`',
+  attach: 'sessions now run in the foreground. General syntax: `splitbrief continue <id>`',
+  detach: 'sessions now run in the foreground. General syntax: `splitbrief continue <id>`',
   ps: '`splitbrief status` shows the active session; there is no session list',
   last: '`splitbrief status` shows the active session; there is no session list',
   mcp: 'the MCP server was removed',

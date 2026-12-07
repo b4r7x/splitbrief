@@ -9,6 +9,7 @@ import { forwardTerminalReplies } from './terminal-replies.js';
 
 export function withBuiltCliTerminal(
   {
+    executable,
     viewport,
     requirement,
     argv,
@@ -17,6 +18,7 @@ export function withBuiltCliTerminal(
     viewport: { cols: number; rows: number };
     requirement: PtyRequirement;
     argv: readonly string[];
+    executable?: string;
     env: Readonly<Record<string, string>>;
   },
   observe: (
@@ -30,6 +32,7 @@ export function withBuiltCliTerminal(
   return runWithPtyChild(
     {
       requirement,
+      executable,
       argv,
       spawnOptions: {
         name: 'xterm-256color',

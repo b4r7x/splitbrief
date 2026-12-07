@@ -369,25 +369,22 @@ describe('changed-files baseline persistence', () => {
   });
 
   it.each([
-    ['only isolation lines', '.splitbrief/\n.trees/\n', []],
+    ['tool directory rules', '.splitbrief/\n.trees/\n', ['.gitignore']],
     ['a line of the user', 'dist/\n.splitbrief/\n', ['.gitignore']],
-  ])(
-    'records the run-start .gitignore by its own lines, not isolation ones: %s',
-    async (_, added, expected) => {
-      const dir = createTempDir('changed-files-baseline-run-start-gitignore');
-      writeFileSync(join(dir, '.gitignore'), 'node_modules\n');
-      recordHead(dir);
-      try {
-        writeFileSync(join(dir, '.gitignore'), `node_modules\n${added}`);
-        const baseline = await captureChangedFilesBaseline(dir);
+  ])('retains a user edit when setup did not write the file: %s', async (_, added, expected) => {
+    const dir = createTempDir('changed-files-baseline-run-start-gitignore');
+    writeFileSync(join(dir, '.gitignore'), 'node_modules\n');
+    recordHead(dir);
+    try {
+      writeFileSync(join(dir, '.gitignore'), `node_modules\n${added}`);
+      const baseline = await captureChangedFilesBaseline(dir);
 
-        expect([...(baseline.runStartChangedFiles ?? [])]).toEqual(expected);
-        expect(baseline.fingerprints.has('.gitignore')).toBe(true);
-      } finally {
-        cleanupTempDir(dir);
-      }
-    },
-  );
+      expect([...(baseline.runStartChangedFiles ?? [])]).toEqual(expected);
+      expect(baseline.fingerprints.has('.gitignore')).toBe(true);
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
 
   it('retains genuinely dirty-at-start paths while rolling fingerprints refresh', async () => {
     const dir = createTempDir('changed-files-baseline-run-start-dirty');

@@ -1345,7 +1345,7 @@ const CONTINUOUS_READY_EVENTS: readonly EngineEvent[] = [
 
 const READY_OVERRIDE = record({
   sessionId: 'visual-ready-override',
-  status: { kind: 'ready-to-apply', override: true },
+  status: { kind: 'ready-to-apply', override: true, acceptedBy: 'user' },
   state: savedState({
     phase: 'complete',
     briefs: WORKSPACE_BRIEFS,
@@ -1450,7 +1450,7 @@ const PLANNER_ACCEPT_NOTE =
 /** The planner accepted the blockers of a review without progress: the confirmation names its note. */
 const READY_PLANNER_ACCEPT = record({
   sessionId: 'visual-ready-planner-accept',
-  status: READY_OVERRIDE.status,
+  status: { kind: 'ready-to-apply', override: true },
   state: savedState({
     phase: 'complete',
     briefs: WORKSPACE_BRIEFS,
@@ -1479,7 +1479,7 @@ const PLANNER_ACCEPT_LONG_NOTE = Array.from(
 /** A note taller than the terminal: the title, the rows and the findings stay on screen. */
 const READY_PLANNER_ACCEPT_LONG_NOTE = record({
   sessionId: 'visual-ready-planner-accept-long-note',
-  status: READY_OVERRIDE.status,
+  status: READY_PLANNER_ACCEPT.status,
   state: savedState({
     phase: 'complete',
     briefs: WORKSPACE_BRIEFS,
@@ -2364,7 +2364,7 @@ const RED_CHECK_ACCEPT_PACKET = reviewPacket({
 /** A checkout run you accepted as is while a reviewer check was red: it closed with that check named. */
 const CLOSED_RED_CHECK_ACCEPT = record({
   sessionId: 'visual-closed-red-check-accept',
-  status: { kind: 'closed', as: 'complete' },
+  status: { kind: 'closed', as: 'complete', acceptedBy: 'user' },
   state: savedState({
     phase: 'complete',
     briefs: [

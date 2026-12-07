@@ -1391,6 +1391,21 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
       ],
     }),
     defineScenario({
+      id: 'workflow-build-consult-answered',
+      title: 'Workflow · after consult guidance and before BUILD retries',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'build-consult-answered',
+        title: 'Both activity lines show the gap before BUILD starts',
+        kind: 'implementation',
+        marker: 'Between calls',
+      },
+      elements: [
+        { id: 'header', title: 'Build progress' },
+        { id: 'composer', title: 'Activity byline' },
+      ],
+    }),
+    defineScenario({
       id: 'workflow-build-consult-guided',
       title: 'Workflow · BUILD runs the attempt the consult guided',
       surface: screenSurface('workflow'),
@@ -6014,6 +6029,18 @@ const SCREEN_SCENARIOS: Record<Screen, readonly ScenarioDefinition[]> = {
         marker: 'The call needs 412,096 tokens',
       },
       elements: [{ id: 'question-panel', title: 'Recovery panel' }],
+    }),
+    defineScenario({
+      id: 'workflow-review-fix-question',
+      title: 'Workflow · choose whether to start another fix round',
+      surface: screenSurface('workflow'),
+      checkpoint: {
+        id: 'review-fix-question',
+        title: 'Review fix round decision',
+        kind: 'question',
+        marker: 'One more fix round',
+      },
+      elements: [{ id: 'question-panel', title: 'Review fix round decision' }],
     }),
     defineScenario({
       id: 'workflow-recovery-review-failed',

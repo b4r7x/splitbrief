@@ -9,17 +9,34 @@ import { gitBinary } from './client.js';
 /** A file by its bytes and mode, a symlink by its target, or nothing. */
 type Entry = { bytes: Buffer; mode: number } | { target: string } | null;
 
+const GIT_NAMED_ESCAPES = new Map<number, string>([
+  [0x07, '\\a'],
+  [0x08, '\\b'],
+  [0x09, '\\t'],
+  [0x0a, '\\n'],
+  [0x0b, '\\v'],
+  [0x0c, '\\f'],
+  [0x0d, '\\r'],
+  [0x22, '\\"'],
+  [0x5c, '\\\\'],
+]);
+
 function quotedGitPath(path: string): string {
-  const escaped = [...Buffer.from(path, 'utf8')]
-    .map((byte) =>
-      byte < 32 || byte >= 127
-        ? `\\${byte.toString(8).padStart(3, '0')}`
-        : byte === 34 || byte === 92
-          ? `\\${String.fromCharCode(byte)}`
-          : String.fromCharCode(byte),
-    )
-    .join('');
-  return `"${escaped}"`;
+  let needsQuoting = false;
+  let escaped = '';
+  for (const byte of Buffer.from(path, 'utf8')) {
+    const named = GIT_NAMED_ESCAPES.get(byte);
+    if (named !== undefined) {
+      needsQuoting = true;
+      escaped += named;
+    } else if (byte < 0x20 || byte >= 0x7f) {
+      needsQuoting = true;
+      escaped += `\\${byte.toString(8).padStart(3, '0')}`;
+    } else {
+      escaped += String.fromCharCode(byte);
+    }
+  }
+  return needsQuoting ? `"${escaped}"` : path;
 }
 
 /** Diff exact captured entries without touching the repository index or target. */
@@ -37,9 +54,9 @@ export async function diffFileEntries(input: {
     ] as const) {
       const relative = `${side}/${path}`;
       assertPathConfined(path, join(root, side));
-      if (entry === null) continue;
       const target = join(root, relative);
       await mkdir(dirname(target), { recursive: true });
+      if (entry === null) continue;
       if ('target' in entry) {
         await symlink(entry.target, target);
         continue;
@@ -47,7 +64,6 @@ export async function diffFileEntries(input: {
       await writeFile(target, entry.bytes, { mode: 0o600 });
       await chmod(target, entry.mode);
     }
-    const nullPath = process.platform === 'win32' ? 'NUL' : '/dev/null';
     if (before === null && after === null) return '';
     return await new Promise<string>((resolve, reject) => {
       const child = spawn(
@@ -61,8 +77,8 @@ export async function diffFileEntries(input: {
           '--no-textconv',
           '--unified=0',
           '--',
-          before === null ? nullPath : `a/${path}`,
-          after === null ? nullPath : `b/${path}`,
+          'a',
+          'b',
         ],
         { cwd: root },
       );
@@ -81,7 +97,7 @@ export async function diffFileEntries(input: {
         const header = `diff --git ${quotedGitPath(`a/${path}`)} ${quotedGitPath(`b/${path}`)}`;
         // Function names in hunk headers are unchanged context too. Keeping them
         // here would let drift attribute an operator's adjacent symbol to the run.
-        resolve(diff.replace(/^diff --git .*$/gm, header).replace(/^(@@ .*? @@).*$/gm, '$1'));
+        resolve(diff.replace(/^diff --git .*$/gm, () => header).replace(/^(@@ .*? @@).*$/gm, '$1'));
       });
     });
   } finally {

@@ -1,8 +1,8 @@
-import { movedProjectMessage } from '../../../core/sessions/moved-project.js';
+import { movedProjectMessage, movedProjectOrigin } from '../../../core/sessions/moved-project.js';
 import { constants } from 'node:fs';
 import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { sessionDir } from '../../../core/paths.js';
+import { RETAINED_WORKSPACE_FILE, sessionDir } from '../../../core/paths.js';
 import type { Config } from '../../../core/schemas/config.js';
 import {
   RetainedWorkspaceSchema,
@@ -55,7 +55,7 @@ export function workspaceOwner(input: { sessionId: string; config: Config }): Wo
 export function recordPath(ref: SessionRef): string {
   assertSessionDirConfined(ref.projectDir, ref.sessionId);
   const root = sessionDir(ref.projectDir, ref.sessionId);
-  const path = join(root, 'retained-workspace.json');
+  const path = join(root, RETAINED_WORKSPACE_FILE);
   assertSessionConfinement(path, root);
   return relative(ref.projectDir, path);
 }
@@ -143,8 +143,11 @@ export async function readWorkspaceRecord(ref: SessionRef): Promise<RetainedWork
   const record = await readWorkspaceRecordFile(ref);
   if (record === null) return null;
   if (record.sessionId !== ref.sessionId) throw retentionError.unavailable();
-  if (record.projectDir !== (await realpath(ref.projectDir)))
-    throw retentionError.moved(record.projectDir);
+  const original = movedProjectOrigin({
+    projectDir: ref.projectDir,
+    retainedProjectDir: record.projectDir,
+  });
+  if (original !== undefined) throw retentionError.moved(original);
   await assertSnapshotConfined(record.snapshot, ref.projectDir);
   for (const file of Object.keys(record.targetFiles)) assertPathConfined(file, ref.projectDir);
   return record;
@@ -159,8 +162,12 @@ export async function assertProjectNotMoved(
   ref: SessionRef,
   workspace: WorkflowState['workspace'],
 ): Promise<void> {
-  if (workspace?.kind !== 'checkout') await readWorkspaceRecord(ref);
-  else if (workspace.path !== ref.projectDir) throw retentionError.moved(workspace.path);
+  if (workspace?.kind !== 'checkout') {
+    await readWorkspaceRecord(ref);
+    return;
+  }
+  const original = movedProjectOrigin({ projectDir: ref.projectDir, workspace });
+  if (original !== undefined) throw retentionError.moved(original);
 }
 
 export async function retainedDirectoryMatches(

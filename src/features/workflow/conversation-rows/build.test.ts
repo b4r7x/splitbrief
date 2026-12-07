@@ -2824,7 +2824,7 @@ describe('buildConversationRowsProjection check lists', () => {
     const rows = materialize(projection);
 
     expect(rows.map(rowText)).toEqual([
-      'Reviewer check V1 · npm run lint · refused · runs the package script lint, ',
+      'Reviewer check V1 · npm run lint · refused · runs the package script lint,',
       '  and this run changed package.json',
       'Reviewer check V2 · npx tsc --noEmit · failed · 16.0s',
     ]);

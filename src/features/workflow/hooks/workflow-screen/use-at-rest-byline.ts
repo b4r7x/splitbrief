@@ -1,5 +1,6 @@
 import { changedFileCount } from '../../closed/projections.js';
 import { seatWaitMoved } from '../../../../core/sessions/held-seat.js';
+import { movedProjectOrigin } from '../../../../core/sessions/moved-project.js';
 import { seatWaitParts } from '../../../../core/sessions/seat-wait-line.js';
 import { SOFT_SEP } from '../../../../core/separators.js';
 import { useSharedClock } from '../../../../hooks/use-shared-clock.js';
@@ -92,6 +93,9 @@ export function useAtRestByline(input: {
             planCard,
             failure,
             continuable: model.continuable,
+            projectMoved:
+              model.atRestRecord !== undefined &&
+              movedProjectOrigin(model.atRestRecord) !== undefined,
             now,
             apply,
             confirming: input.confirming,

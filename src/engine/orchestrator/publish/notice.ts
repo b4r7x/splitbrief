@@ -3,6 +3,7 @@ import type { AttachedInput } from '../../../core/schemas/attachment.js';
 import type { Phase } from '../../../core/schemas/enums.js';
 import type { AnsweredQuestion, ClarificationQuestion } from '../../../core/schemas/question.js';
 import type { TaskId } from '../../../core/schemas/task.js';
+import { publicationRecord, type Publication } from '../../../utils/display-text/publication.js';
 import { labelError } from '../../../utils/format/errors.js';
 import type { EngineEventOf, EventBus } from '../../events/types.js';
 
@@ -17,7 +18,7 @@ interface OperationalMessageSafety {
 }
 
 interface PublishOperationalMessageOptions extends BusContext {
-  message: string;
+  message: string | Publication;
   taskId?: TaskId | undefined;
   safety?: OperationalMessageSafety | undefined;
   /** An error's usage-limit reset, as the halt's `resetAt` names it; the row spells it when read. */
@@ -28,18 +29,20 @@ interface PublishOperationalMessageOptions extends BusContext {
 
 export function publishError(options: PublishOperationalMessageOptions): void {
   const { bus, phase, message, safety, resetAt, briefKept } = options;
-  bus.publish({
-    type: 'error',
-    ts: Date.now(),
-    phase,
-    message,
-    ...(safety !== undefined && {
-      category: safety.category,
-      code: safety.code,
+  bus.publish(
+    publicationRecord({
+      type: 'error',
+      ts: Date.now(),
+      phase,
+      message,
+      ...(safety !== undefined && {
+        category: safety.category,
+        code: safety.code,
+      }),
+      ...(resetAt !== undefined && { resetAt }),
+      ...(briefKept !== undefined && { briefKept }),
     }),
-    ...(resetAt !== undefined && { resetAt }),
-    ...(briefKept !== undefined && { briefKept }),
-  });
+  );
 }
 
 export function publishDebug(
@@ -75,19 +78,21 @@ export function publishWarning(
   options: PublishOperationalMessageOptions & Pick<EngineEventOf<'warning'>, 'checkout'>,
 ): void {
   const { bus, phase, message, taskId, safety, briefKept } = options;
-  bus.publish({
-    type: 'warning',
-    ...(options.checkout !== undefined && { checkout: options.checkout }),
-    ts: Date.now(),
-    phase,
-    message,
-    ...(taskId !== undefined && { taskId }),
-    ...(safety !== undefined && {
-      category: safety.category,
-      code: safety.code,
+  bus.publish(
+    publicationRecord({
+      type: 'warning',
+      ...(options.checkout !== undefined && { checkout: options.checkout }),
+      ts: Date.now(),
+      phase,
+      message,
+      ...(taskId !== undefined && { taskId }),
+      ...(safety !== undefined && {
+        category: safety.category,
+        code: safety.code,
+      }),
+      ...(briefKept !== undefined && { briefKept }),
     }),
-    ...(briefKept !== undefined && { briefKept }),
-  });
+  );
 }
 
 export function publishWarningFromError(ctx: BusContext, label: string, err: unknown): void {

@@ -1,4 +1,4 @@
-import { redactSecrets } from '../redact/secrets.js';
+import { publishText, type Publication } from './publication.js';
 
 const ESC = '\\u001b';
 const BEL = '\\u0007';
@@ -51,10 +51,10 @@ export function stripTerminalControls(text: string, opts: TerminalDisplayTextOpt
 }
 
 export function sanitizeTerminalDisplayText(
-  text: string,
+  text: string | Publication,
   opts: TerminalDisplayTextOptions = {},
 ): string {
-  return redactSecrets(stripTerminalControls(text, opts));
+  return publishText(text, (part) => stripTerminalControls(part, opts)).text;
 }
 
 /** Text on one row: controls stripped, secrets redacted, spaces made single and trimmed. */

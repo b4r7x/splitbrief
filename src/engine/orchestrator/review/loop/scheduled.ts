@@ -6,7 +6,7 @@ import type { TaskId } from '../../../../core/schemas/task.js';
 import type { WorkflowState } from '../../../../core/schemas/workflow/state.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 import { takeSeatChangeAtBoundary } from '../../run/boundary-park.js';
-import { followReviewAnswer, reviewPassed } from './follow.js';
+import { followReviewAnswer, reviewPassed, startReviewedFix } from './follow.js';
 import { haltVerdictlessReview } from './halts.js';
 import { transitionsAndSave, transitionAndSave } from '../../state-ops/transition.js';
 import type { WorkflowContext, OrchestratorCallbacks } from '../../types.js';
@@ -26,6 +26,8 @@ export async function followPendingReview(
   args: Omit<Parameters<typeof followReviewAnswer>[0], 'fixWork'>,
 ): Promise<Awaited<ReturnType<typeof followReviewAnswer>> | undefined> {
   const pending = args.state.pendingTriage;
+  if (pending?.approvedFix !== undefined)
+    return startReviewedFix(args.wctx, args.state, args.setTrackedState, pending.approvedFix);
   const fixWork = recordedFixWork(args.state, args.state.review?.at);
   if (pending?.question !== undefined) {
     return followReviewAnswer({ ...args, fixWork: { ...fixWork, ask: pending.question } });

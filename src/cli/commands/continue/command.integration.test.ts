@@ -54,7 +54,7 @@ import type { RecoveryIssue } from '../../../core/schemas/recovery/schemas.js';
 import { saveRememberedCatalogs } from '../../../engine/detection/cache/store.js';
 import * as entry from '../../../engine/orchestrator/approval/file-snapshots/entry/write.js';
 import { deriveRunStatus } from '../../../core/sessions/run/status.js';
-import { readyToApplyMessage } from '../../sessions/resolve.js';
+import { readyToApplyGuidance } from '../../sessions/resolve.js';
 import { readLockfile } from '../../../core/sessions/lock/file.js';
 import { forgetExitInMemory } from '../../../core/sessions/lock/status.js';
 import { currentProcessStartTimeMs } from '../../../lib/process/start-time.js';
@@ -335,7 +335,7 @@ describe('continueCommand', () => {
     writeState(sessDir, 'implementing');
 
     await expect(continueCommand(sessionId, { projectDir }, deps)).rejects.toThrow(
-      `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId}'.`,
+      `Run ${sessionId} is still running. Stop it in the window that runs it, then run 'splitbrief continue ${sessionId} --project ${projectDir}'.`,
     );
   });
 
@@ -2020,7 +2020,8 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
   } satisfies NonNullable<WorkflowState['acceptedAsIs']>;
   const ACCEPTED_SENTENCE =
     'Run accepted as is with 1 red check and 1 open finding: V1 failed · npm test · Error: 2 specs failed; missing test.';
-  const APPLY_AS_IS = `splitbrief continue ${SESSION_ID} --action apply-as-is`;
+  const applyAsIs = (projectDir: string) =>
+    `splitbrief continue ${SESSION_ID} --project ${projectDir} --action apply-as-is --json`;
   const NO_TTY_HOOK_REFUSAL =
     'Hook config is not trusted and no TTY available. Re-run with --allow-hooks to trust it (CI usage).';
   const HOOK_DISCLOSURE = 'SPLITBRIEF config declares hooks this machine has not trusted:';
@@ -2396,7 +2397,9 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
 
           const state = loadState({ projectDir: run.dir, sessionId: SESSION_ID });
           if (state === null) throw new Error('The restored run has no saved state');
-          expect(output.stderr()).toContain(`${said}\n${readyToApplyMessage(SESSION_ID, state)}\n`);
+          expect(output.stderr()).toContain(
+            `${said}\n${readyToApplyGuidance({ projectDir: run.dir, sessionId: SESSION_ID }, state, '--json').message}\n`,
+          );
           if (edited !== undefined)
             expect(output.stderr()).toContain('left as you changed them: a.txt');
           expect(read(run.dir, 'a.txt')).toBe(a);
@@ -2513,7 +2516,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       try {
         await expect(settle(run, 'apply')).rejects.toMatchObject({
           exitCode: 1,
-          message: `Run ${SESSION_ID} was accepted as is with 1 red check and 1 open finding; apply it as is with: ${APPLY_AS_IS}`,
+          message: `Run ${SESSION_ID} was accepted as is with 1 red check and 1 open finding; apply it as is with: ${applyAsIs(run.dir)}`,
         });
       } finally {
         output.restore();
@@ -2559,7 +2562,7 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
       try {
         await expect(settle(run, 'apply-as-is')).rejects.toMatchObject({
           exitCode: 1,
-          message: `Run ${SESSION_ID} was not accepted as is; apply it with: splitbrief continue ${SESSION_ID} --action apply`,
+          message: `Run ${SESSION_ID} was not accepted as is; apply it with: splitbrief continue ${SESSION_ID} --project ${run.dir} --action apply --json`,
         });
       } finally {
         output.restore();
@@ -2595,11 +2598,11 @@ describe('continueCommand --action accept-as-is|apply|apply-as-is|discard|end-ru
           type: 'ready_to_apply',
           sessionId: SESSION_ID,
           override: true,
-          applyCommand: APPLY_AS_IS,
+          applyCommand: applyAsIs(run.dir),
         }),
       ]);
       expect(output.stderr()).toBe(
-        `${ACCEPTED_SENTENCE}\nRun ${SESSION_ID} is ready to apply.\nApply with: ${APPLY_AS_IS}\nDiscard with: splitbrief continue ${SESSION_ID} --action discard\n`,
+        `${ACCEPTED_SENTENCE}\nRun ${SESSION_ID} is ready to apply.\nApply with: ${applyAsIs(run.dir)}\nDiscard with: splitbrief continue ${SESSION_ID} --project ${run.dir} --action discard --json\n`,
       );
       expect(readSession(ref)?.apply).toBe('ready');
       expect(readSpecFile(ref, 'review.md')).toContain(
