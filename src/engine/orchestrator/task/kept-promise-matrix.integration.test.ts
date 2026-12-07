@@ -32,7 +32,10 @@ import { stopStore } from '../../../stores/workflow/stop.js';
 import { abortError } from '../../../utils/abort.js';
 import { createChangeDetector } from '../../change-detection.js';
 import { createEventBus } from '../../events/bus.js';
-import { WORKFLOW_USER_CANCELLED_ABORT_REASON } from '../../events/workflow-cancel.js';
+import {
+  WORKFLOW_CANCEL_REASON_USER,
+  WORKFLOW_USER_CANCELLED_ABORT_REASON,
+} from '../../events/workflow-cancel.js';
 import { createImplementerBase } from '../../implementers/pipeline/run.js';
 import type { Implementer } from '../../implementers/types.js';
 import { createImplementerPublisher } from '../publish/runner.js';
@@ -65,7 +68,7 @@ interface Row {
   readonly cutAt?: number;
   /** The first pass halts the brief; Try again and a second pass follow. */
   readonly tryAgain?: boolean;
-  /** The cut call wrote a protected file, so the first pass leaves a checkout approval record. */
+  /** The first pass stops at the protected write confirmation and leaves a checkout approval record. */
   readonly heldRecord?: boolean;
   /** The `task_started` (1-based, over every pass) that opens the window. */
   readonly targetStart: number;
@@ -534,7 +537,7 @@ async function runCell(
       if (signal?.aborted) throw abortError(signal);
       calls += 1;
       writeAll(projectDir, row.writes[calls] ?? {});
-      if (calls === row.cutAt) {
+      if (calls === row.cutAt && !row.heldRecord) {
         controller.abort();
         throw abortError(signal);
       }
@@ -576,7 +579,16 @@ async function runCell(
         ...(savedState !== undefined && { resumeState: savedState }),
       }),
       sinks: TEST_SINKS,
-      callbacks: makeCallbacks().callbacks,
+      callbacks: makeCallbacks(
+        row.heldRecord && savedState === undefined
+          ? {
+              onTieredApproval: async () => ({
+                decision: 'deny',
+                reason: WORKFLOW_CANCEL_REASON_USER,
+              }),
+            }
+          : undefined,
+      ).callbacks,
       signal: controller.signal,
       eventBus: bus,
       savedState,
@@ -633,7 +645,7 @@ async function runCell(
   };
 }
 
-const KEEP_PARTIAL = 'stop execution; keep partial changes';
+const KEEP_PARTIAL = 'keep ordinary and approved edits';
 const KEEP_OPEN = 'stop execution; keep the run open';
 const END_KEEPS = 'stop execution; close this run; keep changes';
 const END_KEEPS_NOTHING = 'stop execution; close this run';

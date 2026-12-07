@@ -7,6 +7,7 @@ import { transition } from '../../../core/state/machine.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
 import { error, matches } from '../../../utils/error.js';
 import type { EventBus } from '../../events/types.js';
+import { restoreInterruptedBuildWrites } from '../task/gates/interrupted-write.js';
 import { writeRunPatch } from '../apply/patch.js';
 import { persistStoppedBriefEvidence } from '../evidence/persistence.js';
 import { recordRejectEvidence } from '../evidence/task.js';
@@ -66,6 +67,7 @@ export async function closeRunIfOpen(
   };
   let workspaceForClosure: WorkflowState['workspace'];
   let workspaceToRemove: NonNullable<WorkflowState['workspace']> | undefined;
+  let excluded: string[] = [];
   let patchHandled = false;
   let patch: string | undefined;
   let warning: string | undefined;
@@ -85,6 +87,10 @@ export async function closeRunIfOpen(
       patchHandled = true;
       const workspace = latest.workspace;
       workspaceForClosure = workspace;
+      if (workspace?.kind === 'checkout') {
+        excluded = await restoreInterruptedBuildWrites(scope, latest, workspace, 'end-run');
+        workspaceForClosure = { ...workspace, path: scope.projectDir };
+      }
       if (workspace !== undefined && workspace.kind !== 'checkout') {
         let resolvedWorkspace = workspace;
         if (!existsSync(workspace.path) && workspace.kind === 'staged-copy') {
@@ -99,7 +105,13 @@ export async function closeRunIfOpen(
         workspaceForClosure = resolvedWorkspace;
         workspaceToRemove = resolvedWorkspace;
         if (existsSync(resolvedWorkspace.path)) {
-          const patchPath = await writeRunPatch(scope, resolvedWorkspace);
+          excluded = await restoreInterruptedBuildWrites(
+            scope,
+            latest,
+            resolvedWorkspace,
+            'end-run',
+          );
+          const patchPath = await writeRunPatch(scope, resolvedWorkspace, excluded);
           if (patchPath !== null) patch = relative(scope.projectDir, patchPath);
         } else {
           warning = `The run workspace at ${workspace.path} is gone; no run patch was written.`;
@@ -119,7 +131,7 @@ export async function closeRunIfOpen(
     });
     if (result.kind === 'committed') {
       scope.onClosed?.(result.state);
-      await persistStoppedBriefEvidence(scope, latest, workspaceForClosure);
+      await persistStoppedBriefEvidence(scope, latest, workspaceForClosure, excluded);
       // A checkout run closes as discarded only after a reject put its changes back.
       if (
         latest.workspace?.kind === 'checkout' &&

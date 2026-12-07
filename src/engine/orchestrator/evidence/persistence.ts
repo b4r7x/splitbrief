@@ -171,6 +171,7 @@ export async function persistStoppedBriefEvidence(
   ref: SessionRef & { bus?: EventBus | undefined },
   state: WorkflowState,
   workspace: WorkflowState['workspace'],
+  excluded: readonly string[] = [],
 ): Promise<void> {
   if (workspace === undefined || !existsSync(workspace.path)) return;
   if (
@@ -188,7 +189,7 @@ export async function persistStoppedBriefEvidence(
     const files = atRest
       ? await changedSinceAtRest(ref, snapshot)
       : await getChangedFilesSinceSnapshot(workspace.path, snapshot, ref);
-    if (workspace.kind !== 'checkout') return files;
+    if (workspace.kind !== 'checkout') return files.filter((file) => !excluded.includes(file));
     const attributed = new Set(await attributedCheckoutFiles(ref, snapshot, files));
     for (const file of files) if (!attributed.has(file)) unresolved.add(file);
     return [...attributed];

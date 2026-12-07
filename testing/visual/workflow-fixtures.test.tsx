@@ -1354,7 +1354,7 @@ describe('workflow visual fixtures', () => {
         expect(frame).toContain('Stop now park the run; keep it open');
         expect(frame).toContain('End run stop execution; close this run');
         expect(frame).not.toContain('finish T001');
-        expect(frame).not.toContain('keep partial changes');
+        expect(frame).not.toContain('keep ordinary and approved edits');
         expect(frame).not.toContain('keep changes');
         expect(frame).not.toContain('Changes stay');
       } finally {
@@ -1381,7 +1381,7 @@ describe('workflow visual fixtures', () => {
         expect(frame).toContain('Stop now park the run; keep it open');
         expect(frame).toContain('End run stop execution; close this run');
         expect(frame).not.toContain('finish T001');
-        expect(frame).not.toContain('keep partial changes');
+        expect(frame).not.toContain('keep ordinary and approved edits');
         expect(frame).not.toContain('keep changes');
         expect(frame).not.toContain('Changes stay');
       } finally {

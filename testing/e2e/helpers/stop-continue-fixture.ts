@@ -118,13 +118,26 @@ const REVIEW_REPLY = JSON.stringify(
  * Only `buildFinalReviewPrompt` titles its prompt "Final Implementation Review", so the title is
  * what the script branches on.
  */
-function plannerScript(consult = '() => undefined'): string {
+function plannerScript(consult = '() => undefined', protectedWrite?: string): string {
+  const plan =
+    protectedWrite === undefined
+      ? PLAN_ANSWER
+      : {
+          result: {
+            ...PLAN_ANSWER.result,
+            tasks: PLAN_ANSWER.result.tasks.map((task) => ({
+              ...task,
+              suggestedFiles: [...task.suggestedFiles, protectedWrite],
+              protectedOperations: [{ path: protectedWrite, operation: 'write' }],
+            })),
+          },
+        };
   return `import fs from 'node:fs';
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const prompt = Buffer.concat(chunks).toString('utf-8');
 
-const PLAN = ${JSON.stringify(JSON.stringify(PLAN_ANSWER))};
+const PLAN = ${JSON.stringify(JSON.stringify(plan))};
 const REVIEW = ${JSON.stringify(REVIEW_REPLY)};
 const consult = ${consult};
 
@@ -361,6 +374,7 @@ export async function continueWithCorrection(
     action?: string | undefined;
     /** What the operator answers when a seat asks a question; no answer takes its default. */
     onPlannerReply?: OrchestratorCallbacks['onPlannerReply'];
+    onTieredApproval?: OrchestratorCallbacks['onTieredApproval'];
   } = {},
 ): Promise<PersistedWorkflowState> {
   const { action } = options;
@@ -439,6 +453,7 @@ export async function continueWithCorrection(
       callbacks: {
         onApprovalNeeded: async () => ({ approved: true }),
         onComplete: () => undefined,
+        onTieredApproval: options.onTieredApproval,
         ...(options.onPlannerReply !== undefined && { onPlannerReply: options.onPlannerReply }),
       },
     });
@@ -508,6 +523,7 @@ export function createStopContinueFixture(
     isolation?: IsolationStrategy;
     consult?: (tmpDir: string) => string;
     builtCli?: true;
+    protectedWrite?: string | undefined;
   } = {},
 ): StopContinueFixture {
   const tmpDir = mkdtempSync(join(tmpdir(), 'splitbrief-stop-continue-'));
@@ -517,7 +533,7 @@ export function createStopContinueFixture(
 
   createTestGitRepo(projectDir, {
     '.gitignore': 'node_modules\n',
-    'tools/planner.mjs': plannerScript(options.consult?.(tmpDir)),
+    'tools/planner.mjs': plannerScript(options.consult?.(tmpDir), options.protectedWrite),
     'tools/implementer.mjs': script(projectDir),
   });
 

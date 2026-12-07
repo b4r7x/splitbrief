@@ -97,14 +97,14 @@ export async function gateConfirmTier(args: ConfirmTierInput): Promise<GateDecis
   const { actionDescription, phase, taskId, bus, callbacks } = input;
   const tier = 'confirm' as const;
 
-  if (confirmedEarlierInRun(input, actionClass)) {
+  if (!input.requireFreshConfirmation && confirmedEarlierInRun(input, actionClass)) {
     publishApprovalGranted({ bus, phase, tier, actionClass, taskId, scope: 'session' });
     return { allow: true };
   }
 
   publishApprovalPrompted({ bus, phase, tier, actionClass, taskId });
 
-  if (!callbacks.onTieredApproval) {
+  if (!callbacks?.onTieredApproval) {
     publishApprovalRejected({
       bus,
       phase,

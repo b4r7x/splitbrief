@@ -13,7 +13,9 @@ export type GateActionInput = {
   phase: Phase;
   taskId?: TaskId;
   bus: EventBus;
-  callbacks: OrchestratorCallbacks;
+  /** A path-level BUILD receipt cannot identify the writer of a later edit. */
+  requireFreshConfirmation?: boolean;
+  callbacks?: Partial<OrchestratorCallbacks> | undefined;
 };
 
 export type GateDecision = {

@@ -160,7 +160,7 @@ Press Esc to open **Stop options**. Use the arrow keys to choose an action.
 
 | Action | What it does |
 |---|---|
-| Stop now | Stops the active work and saves the open run with its partial changes. |
+| Stop now | Stops the active work and keeps ordinary and approved edits. An interrupted BUILD puts back its unconfirmed protected writes. In checkout mode, the warning names the backup under `.splitbrief/sessions/<id>/reverted/`. |
 | Pause after this brief | Finishes the active brief and its checks, then pauses before the next one. |
 | End run | Closes the run and preserves unapplied changes. If BUILD is still working on a brief, the changes of its current attempt go back. |
 

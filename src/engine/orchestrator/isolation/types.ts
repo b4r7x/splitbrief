@@ -59,6 +59,7 @@ export type AttemptWorkspace = IsolatedWorkspace & {
    */
   keptAtStart?: number | undefined;
   changedFiles: () => Promise<string[]>;
+  recordIsolatedBuildWrites?: (files: readonly string[]) => Promise<void>;
   /** Puts the whole attempt back to its start and publishes its revert row; fails loudly. */
   revert: () => Promise<AttemptRevertResult>;
   /**
@@ -70,6 +71,7 @@ export type AttemptWorkspace = IsolatedWorkspace & {
    */
   discard: (files: readonly string[]) => Promise<{
     restoredFiles: string[];
+    keptPaths?: string[] | undefined;
     savedTo?: string | undefined;
     briefKept?: number | undefined;
   }>;

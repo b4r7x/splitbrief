@@ -31,7 +31,6 @@ import { recordApiApplyEvidence, recordApiRevertEvidence } from '../evidence/api
 import { withContinuationLoop } from '../continuation/loop.js';
 
 import { recordBriefCorrection } from '../state-ops/corrections.js';
-import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import { makeImplementerRetryInvoker } from './make-implementer-retry-invoker.js';
 
 const directories: string[] = [];
@@ -250,84 +249,6 @@ describe('makeImplementerRetryInvoker', () => {
       );
     },
   );
-
-  it("uses the invocation's current BUILD runner and config for a changed profile", async () => {
-    const ref = setupProject(directories);
-    const task = makeTask();
-    const state = makeImplState([task]);
-    saveState(ref, state);
-    const claudeCode = { kind: 'cli', tool: 'claude-code' } as const;
-    const config = makeConfig({
-      implementer: claudeCode,
-      implementerProfiles: {
-        default: 'small',
-        profiles: { big: claudeCode, small: { kind: 'cli', tool: 'codex' } },
-      },
-    });
-    const retry = vi
-      .fn()
-      .mockResolvedValueOnce({
-        success: false,
-        output: '',
-        error: "You've hit your usage limit. Try again in 5 minutes.",
-      })
-      .mockResolvedValueOnce({ success: true, output: 'fixed' });
-    const invoker = makeImplementerRetryInvoker({
-      context: defaultContext,
-      kind: 'correction',
-      sessionId: ref.sessionId,
-      languageContext: buildLanguageContext('typescript'),
-      phase: 'implementing',
-    });
-
-    const smallConfig = makeConfig({ implementer: { kind: 'cli', tool: 'codex' } });
-    await invoker({
-      task,
-      lastError: 'correct the first attempt',
-      attempts: 0,
-      projectDir: ref.projectDir,
-      implementer: makeImplementer(),
-      config: smallConfig,
-      seat: { ref: { ...ref, bus: createEventBus(), implementerProfile: 'small' }, state },
-    });
-
-    vi.useFakeTimers();
-    const pending = invoker({
-      task,
-      lastError: 'check failed',
-      attempts: 1,
-      projectDir: ref.projectDir,
-      implementer: makeImplementer({ retry }),
-      config,
-      seat: {
-        ref: { ...ref, bus: createEventBus(), implementerProfile: 'big' },
-        state,
-      },
-    });
-    let settled = false;
-    void pending.then(
-      () => {
-        settled = true;
-      },
-      () => {
-        settled = true;
-      },
-    );
-    let wait: WorkflowState['seatWait'];
-    try {
-      while (!settled) {
-        wait ??= loadState(ref)?.seatWait;
-        await vi.advanceTimersByTimeAsync(vi.getTimerCount() === 0 ? 1 : 30_000);
-      }
-    } finally {
-      vi.useRealTimers();
-    }
-    const result = await pending;
-
-    expect(retry).toHaveBeenCalledTimes(2);
-    expect(result.runner).toBe(config.implementer);
-    expect(wait?.holds).toEqual({ tool: 'claude-code', kind: 'cli', profile: 'big' });
-  });
 
   it('passes one steering port to the retry and its correction pass', async () => {
     const ref = setupProject(directories);

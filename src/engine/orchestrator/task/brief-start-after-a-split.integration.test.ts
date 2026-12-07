@@ -134,7 +134,7 @@ describe('the first child of a split, between its start and its first BUILD call
       endRun: rows.find((row) => row.id === 'end-run')?.consequence,
       title: stopMenuFooter(input),
     }).toEqual({
-      stopNow: 'stop execution; keep partial changes',
+      stopNow: 'keep ordinary and approved edits',
       endRun: 'stop execution; close this run; keep changes',
       title: 'Changes stay.',
     });

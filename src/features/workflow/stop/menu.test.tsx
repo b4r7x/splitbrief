@@ -152,7 +152,7 @@ describe('StopMenu changes copy', () => {
     const frame = ui.lastFrame() ?? '';
 
     expect(frame).toContain('Stop options · Changes stay.');
-    expect(frame).toMatch(/Stop now {2,}stop execution; keep partial changes/);
+    expect(frame).toMatch(/Stop now {2,}keep ordinary and approved edits/);
     const endRun = await selectRow(ui, 2);
     expect(endRun).toMatch(/End run {2,}stop execution; close this run/);
     expect(endRun).not.toContain('keep changes');

@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { makeConfig, makeNoValidationConfig } from '#testing/helpers/factories/config.js';
 import { makeTask } from '#testing/helpers/factories/task.js';
@@ -56,6 +63,9 @@ import {
   type TieredApprovalRequest,
   type TieredApprovalResponse,
 } from '../../../core/approval/types.js';
+import { closeRunIfOpen } from '../run/close.js';
+import { restoreInterruptedBuildWrites } from './gates/interrupted-write.js';
+import { pendingCheckoutApproval } from '../isolation/attempt.js';
 import { runSingleTask } from './step.js';
 import { retryAndRecord } from './retry.js';
 import { handleTaskPlannerCallFailure } from './planner-failure.js';
@@ -996,8 +1006,154 @@ describe('retry attempt outcomes', () => {
     },
   );
 
+  it('uses the completed isolated write list when a declared protected file changes after the stop', async () => {
+    const ref = setupProject({ 'package.json': '{"name":"original"}' });
+    const task = makeTask({
+      suggestedFiles: ['package.json', 'yarn.lock'],
+      protectedOperations: [{ path: 'yarn.lock', operation: 'write' }],
+    });
+    const initialState = implementingState([task]);
+    const { bus } = makeBusRecorder();
+    persistApprovalEvidence({
+      wctx: { ...ref, bus },
+      state: initialState,
+      decision: { allow: true, confirmApprovals: planConfirmations([task], ref.projectDir) },
+    });
+    const stop = new AbortController();
+    const isolation = createRunIsolation({ ...ref, strategy: 'worktree', onFallback: () => {} });
+    onTestFinished(() => isolation.dispose());
+    const config = makeNoValidationConfig({ workflow: { isolation: 'worktree', review: 'task' } });
+    const { projectDir: dir } = await isolation.open({ config });
+    const workspace = {
+      kind: 'worktree' as const,
+      path: dir,
+      base: { snapshotId: 'base', head: null },
+    };
+    const wctx = makeWorkflowContext({
+      ...ref,
+      config,
+      isolation,
+      workspaceDir: dir,
+      signal: stop.signal,
+      callbacks: makeCallbacks({
+        onTieredApproval: async () => {
+          stop.abort();
+          return { decision: 'deny', reason: WORKFLOW_CANCEL_REASON_USER };
+        },
+      }).callbacks,
+      implementer: makeImplementer({
+        capabilities: { writesFiles: 'direct' },
+        implement: async ({ projectDir }) => {
+          writeFileSync(join(projectDir, 'package.json'), '{"name":"build"}');
+          return { success: true, output: 'changed the manifest' };
+        },
+      }),
+    });
+    const state = await runSingleTask({
+      wctx,
+      task,
+      index: 0,
+      totalTasks: 1,
+      taskBreakdowns: [],
+      setTrackedState: vi.fn(),
+      setCurrentTask: vi.fn(),
+      state: { ...implementingState([task]), workspace },
+    });
+    const path = join(dir, 'yarn.lock');
+    writeFileSync(path, 'operator bytes');
+    await expect(restoreInterruptedBuildWrites(ref, state, workspace, 'continue')).rejects.toThrow(
+      'yarn.lock',
+    );
+    const postpone = vi.fn(
+      async () => ({ decision: 'deny', reason: WORKFLOW_CANCEL_REASON_USER }) as const,
+    );
+    await expect(
+      restoreInterruptedBuildWrites(ref, state, workspace, 'continue', postpone),
+    ).rejects.toThrow('yarn.lock');
+    expect(postpone).toHaveBeenCalledOnce();
+    const excluded = await restoreInterruptedBuildWrites(ref, state, workspace, 'end-run');
+    expect(excluded).toEqual(['yarn.lock']);
+    expect(readFileSync(path, 'utf8')).toBe('operator bytes');
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe('{"name":"original"}');
+  });
+
+  it.each(['pending', 'unrelated', 'moved'] as const)(
+    'closes a parked confirmation with a later edit to a %s lockfile',
+    async (lockfile) => {
+      const original = setupProject({ 'package.json': '{"name":"original"}' });
+      let ref = original;
+      const task = makeTask({ suggestedFiles: ['work.ts', 'package.json'] });
+      const { bus, events } = makeBusRecorder();
+      const stop = new AbortController();
+      const wctx = makeWorkflowContext({
+        ...ref,
+        bus,
+        config: makeNoValidationConfig({ workflow: { isolation: 'none', review: 'task' } }),
+        callbacks: makeCallbacks({
+          onTieredApproval: async () => {
+            stop.abort();
+            return { decision: 'deny', reason: WORKFLOW_CANCEL_REASON_USER };
+          },
+        }).callbacks,
+        implementer: makeImplementer({
+          capabilities: { writesFiles: 'direct' },
+          implement: async ({ projectDir }) => {
+            writeFileSync(join(projectDir, 'package.json'), '{"name":"build"}');
+            if (lockfile === 'pending') writeFileSync(join(projectDir, 'yarn.lock'), 'BUILD');
+            writeFileSync(join(projectDir, 'work.ts'), 'ordinary work');
+            return { success: true, output: 'edits' };
+          },
+        }),
+        signal: stop.signal,
+      });
+      onTestFinished(() => wctx.isolation.dispose());
+      const state = await runSingleTask({
+        wctx,
+        task,
+        index: 0,
+        totalTasks: 1,
+        taskBreakdowns: [],
+        setTrackedState: vi.fn(),
+        setCurrentTask: vi.fn(),
+        state: {
+          ...implementingState([task]),
+          workspace: {
+            kind: 'checkout',
+            path: ref.projectDir,
+            base: { snapshotId: 'base', head: null },
+          },
+        },
+      });
+      const parked = await parkStoppedRun({ ...ref, bus }, state, false);
+      expect((await pendingCheckoutApproval(ref, task))?.restoreFiles).toContain('package.json');
+      if (lockfile === 'moved') {
+        const moved = original.projectDir + '-moved';
+        renameSync(original.projectDir, moved);
+        ref = { ...original, projectDir: moved };
+        onTestFinished(() => renameSync(moved, original.projectDir));
+      }
+      writeFileSync(join(ref.projectDir, 'yarn.lock'), 'operator bytes');
+      const close = closeRunIfOpen({ ...ref, bus }, parked);
+      if (lockfile === 'pending') {
+        await expect(close).rejects.toThrow(/yarn.lock/);
+        const pending = await pendingCheckoutApproval(ref, task);
+        expect(pending?.restoreFiles).toContain('yarn.lock');
+        expect(pending?.restoreFiles).not.toContain('package.json');
+      } else {
+        expect((await close).closedNow).toBe(true);
+      }
+      const warning = events.find((e) => e.type === 'warning' && e.message.includes('reverted/'));
+      expect(warning).toMatchObject({ message: expect.stringContaining('package.json') });
+      expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
+        '{"name":"original"}',
+      );
+      expect(readFileSync(join(ref.projectDir, 'yarn.lock'), 'utf8')).toBe('operator bytes');
+      expect(readFileSync(join(ref.projectDir, 'work.ts'), 'utf8')).toBe('ordinary work');
+    },
+  );
+
   it.each(['first', 'guided', 'correction', 'stop at prompt', 'stop mid-call'] as const)(
-    'a checkout stopped on %s asks about its protected write on Continue',
+    'a checkout stopped on %s settles its protected write before the next BUILD',
     async (attempt) => {
       const ref = setupProject({ 'package.json': '{"name":"original"}' });
       const task = makeTask({
@@ -1108,13 +1264,21 @@ describe('retry attempt outcomes', () => {
         expect(parked.lineages?.T001?.attemptFailures?.map(({ attempt }) => attempt) ?? []).toEqual(
           attempt === 'guided' ? [1] : [],
         );
-        expect(readEvidenceLedger(ref)?.rejections ?? []).toEqual([]);
+        const beforeContinue = readEvidenceLedger(ref)?.rejections ?? [];
+        if (duringCall) {
+          expect(beforeContinue).toContainEqual(
+            expect.objectContaining({
+              actionDescription: 'write package.json',
+              reason: 'APPROVAL_REQUIRED',
+            }),
+          );
+        } else expect(beforeContinue).toEqual([]);
         const initialPrompts = duringCall ? 0 : 1;
         expect(ask).toHaveBeenCalledTimes(initialPrompts);
         expect(checks).toHaveBeenCalledTimes(firstAttempt ? 0 : 1);
         expect(retry).toHaveBeenCalledTimes(firstAttempt ? 0 : 1);
         expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
-          '{"name":"protected"}',
+          duringCall ? '{"name":"original"}' : '{"name":"protected"}',
         );
 
         continuing = true;
@@ -1127,10 +1291,13 @@ describe('retry attempt outcomes', () => {
           state: resumed,
           wctx: { ...wctx, isolation: reopened, signal: undefined },
         });
-        expect(ask).toHaveBeenCalledTimes(initialPrompts + 1);
-        expect(ask).toHaveBeenLastCalledWith(
-          expect.objectContaining({ actionDescription: 'write package.json' }),
-        );
+        if (duringCall) expect(ask).not.toHaveBeenCalled();
+        else {
+          expect(ask).toHaveBeenCalledTimes(initialPrompts + 1);
+          expect(ask).toHaveBeenLastCalledWith(
+            expect.objectContaining({ actionDescription: 'write package.json' }),
+          );
+        }
         const evidence = readEvidenceLedger(ref);
         expect(readFileSync(join(ref.projectDir, 'package.json'), 'utf8')).toBe(
           approveOnContinue ? '{"name":"protected"}' : '{"name":"original"}',
@@ -1145,13 +1312,8 @@ describe('retry attempt outcomes', () => {
           expect(evidence?.rejections).toContainEqual(
             expect.objectContaining({ actionDescription: 'write package.json' }),
           );
-          if (duringPrompt) {
-            expect(finished.tasks[0]?.status).toBe('done');
-            expect(checks).toHaveBeenCalledTimes(1);
-          } else {
-            expect(finished.pendingRecovery?.reason).toBe('approval-denied');
-            expect(checks).not.toHaveBeenCalled();
-          }
+          expect(finished.tasks[0]?.status).toBe('done');
+          expect(checks).toHaveBeenCalledTimes(1);
         }
       } finally {
         checks.mockRestore();

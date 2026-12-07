@@ -11,6 +11,7 @@ import {
   type WorkspaceOwner,
 } from '../../../core/schemas/retained-workspace.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
+import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
 import {
   assertSessionConfinement,
@@ -116,27 +117,36 @@ export async function readWorkspaceRecordFile(ref: SessionRef): Promise<Retained
   return parsed.data;
 }
 
+export async function assertSnapshotConfined(
+  snapshot: ChangedFilesSnapshot,
+  projectDir: string,
+): Promise<void> {
+  for (const file of new Set([
+    ...snapshot.files,
+    ...(snapshot.restoreFiles ?? []),
+    ...Object.keys(snapshot.protectedEntries ?? {}),
+    ...Object.keys(snapshot.dirtyFileContents),
+    ...Object.keys(snapshot.dirtyFileEntries ?? {}),
+    ...Object.keys(snapshot.storedDirtyEntries ?? {}),
+    ...Object.keys(snapshot.baselineFileHashes ?? {}),
+    ...Object.keys(snapshot.symlinks ?? {}),
+  ]))
+    assertPathConfined(file, projectDir);
+  if (
+    snapshot.ignoreProjectDir != null &&
+    (await realpath(snapshot.ignoreProjectDir)) !== (await realpath(projectDir))
+  )
+    throw retentionError.unavailable();
+}
+
 export async function readWorkspaceRecord(ref: SessionRef): Promise<RetainedWorkspace | null> {
   const record = await readWorkspaceRecordFile(ref);
   if (record === null) return null;
   if (record.sessionId !== ref.sessionId) throw retentionError.unavailable();
   if (record.projectDir !== (await realpath(ref.projectDir)))
     throw retentionError.moved(record.projectDir);
-  for (const file of new Set([
-    ...record.snapshot.files,
-    ...Object.keys(record.snapshot.dirtyFileContents),
-    ...Object.keys(record.snapshot.dirtyFileEntries ?? {}),
-    ...Object.keys(record.snapshot.storedDirtyEntries ?? {}),
-    ...Object.keys(record.snapshot.baselineFileHashes ?? {}),
-    ...Object.keys(record.snapshot.symlinks ?? {}),
-    ...Object.keys(record.targetFiles),
-  ]))
-    assertPathConfined(file, ref.projectDir);
-  if (
-    record.snapshot.ignoreProjectDir != null &&
-    (await realpath(record.snapshot.ignoreProjectDir)) !== (await realpath(ref.projectDir))
-  )
-    throw retentionError.unavailable();
+  await assertSnapshotConfined(record.snapshot, ref.projectDir);
+  for (const file of Object.keys(record.targetFiles)) assertPathConfined(file, ref.projectDir);
   return record;
 }
 
@@ -179,7 +189,10 @@ export async function workspaceIdentityMatches(
   );
 }
 
-async function writeRetainedWorkspace(ref: SessionRef, record: RetainedWorkspace): Promise<void> {
+export async function writeRetainedWorkspace(
+  ref: SessionRef,
+  record: RetainedWorkspace,
+): Promise<void> {
   const content = `${JSON.stringify(record)}\n`;
   if (Buffer.byteLength(content) > MAX_RECORD_BYTES) {
     throw error('isolation-retention-size', 'The workspace continuation record exceeds 8 MiB.');

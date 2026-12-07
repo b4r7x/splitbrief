@@ -200,20 +200,20 @@ describe('the stop options around a consult verify whose check rewrote a file af
     const { afterVerify } = await verifyAfterARetry();
 
     expect(afterVerify.stays).toEqual([SOURCE]);
-    expect(stopNow(afterVerify.view)).toBe('stop execution; keep partial changes');
+    expect(stopNow(afterVerify.view)).toBe('keep ordinary and approved edits');
   });
 
   it('promise the file the verify check rewrote while the next consult runs', async () => {
     const { nextConsult } = await verifyAfterARetry();
 
     expect(nextConsult.stays).toEqual([SOURCE]);
-    expect(stopNow(nextConsult.view)).toBe('stop execution; keep partial changes');
+    expect(stopNow(nextConsult.view)).toBe('keep ordinary and approved edits');
   });
 
   it('promise the file the verify check rewrote while the gate of the next retry runs its check', async () => {
     const { nextRetryGate } = await verifyAfterARetry();
 
     expect(nextRetryGate.stays).toEqual([SOURCE]);
-    expect(stopNow(nextRetryGate.view)).toBe('stop execution; keep partial changes');
+    expect(stopNow(nextRetryGate.view)).toBe('keep ordinary and approved edits');
   });
 });

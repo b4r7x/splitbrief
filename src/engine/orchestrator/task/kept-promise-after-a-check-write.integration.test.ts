@@ -167,7 +167,7 @@ describe.each(['checkout', 'worktree'] as const)(
       expect(closedAs).toBeUndefined();
       expect(stays).toBe(true);
       expect({ stopNow: shown.stopNow, title: shown.title, briefKept: shown.briefKept }).toEqual({
-        stopNow: 'stop execution; keep partial changes',
+        stopNow: 'keep ordinary and approved edits',
         title: 'Changes stay.',
         briefKept: 1,
       });

@@ -379,12 +379,12 @@ describe('the Stop options during the pre-escalation hook of a fix brief whose c
     const stopNowRow = screen.split('\n').find((line) => line.includes('Stop now')) ?? '';
 
     expect({
-      stopNow: /stop execution; keep [a-z ]+/u.exec(stopNowRow)?.[0].trim(),
+      stopNow: stopNowRow.includes('keep ordinary and approved edits'),
       title: screen.includes('Changes stay.'),
       endRun: endRunRow(screen).includes('close this run; keep changes'),
       snapshot,
     }).toEqual({
-      stopNow: 'stop execution; keep partial changes',
+      stopNow: true,
       title: true,
       endRun: true,
       snapshot: UPDATED_SNAPSHOT,
@@ -409,12 +409,12 @@ describe('the Stop options during the consult after a consult verify whose check
     const stays = snapshot === UPDATED_SNAPSHOT;
 
     expect({
-      stopNow: /stop execution; keep [a-z ]+/u.exec(stopNowRow)?.[0].trim(),
+      stopNow: stopNowRow.includes('keep ordinary and approved edits'),
       title: screen.includes('Changes stay.'),
       endRun: endRunRow(screen).includes('close this run; keep changes'),
       stays,
     }).toEqual({
-      stopNow: 'stop execution; keep partial changes',
+      stopNow: true,
       title: true,
       endRun: true,
       stays: true,

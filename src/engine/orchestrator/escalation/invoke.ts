@@ -7,7 +7,8 @@ import { briefContinuation, changedDeclaredFiles } from '../kept-work.js';
 import { recordSteerCorrection } from '../queue/build-corrections.js';
 import { approveWrite, type PreWriteApprovals } from '../task/gates/write.js';
 import { rebaseOnPersistedWorkflowState } from '../state-ops/head.js';
-import { briefKeptCount, withAttemptRestoreScope } from '../task/restore-scope.js';
+import { withBuildWriteScope } from '../task/gates/interrupted-write.js';
+import { runSeatCall, implementerSeatAttempt } from './seat/call.js';
 import type { RetryInvokeResult, RetryStepOpts } from './types.js';
 
 /**
@@ -51,47 +52,70 @@ export async function invokeRetryAttempt(
           ctx,
         );
         const continuation = briefContinuation({ changed, partial });
-        return withAttemptRestoreScope({
-          ref: ctx,
-          dir: workspace.projectDir,
-          taskStartSnapshot: ctx.taskStartSnapshot,
-          kept: briefKeptCount(ctx, state, task, ctx.taskStartSnapshot),
-          attemptSnapshot: workspace.snapshot,
-          run: () =>
-            invokeRetry({
-              task,
-              lastError,
-              attempts: state.attempt,
-              projectDir: workspace.projectDir,
-              config: ctx.config,
-              implementer: ctx.implementer,
-              ...(ctx.implementerProfile !== undefined && {
-                implementerProfile: ctx.implementerProfile,
-              }),
-              signal,
-              sandboxEnv: workspace.sandboxEnv,
-              fileIgnoreProjectDir: ctx.projectDir,
-              changeDetection: workspace.changeDetection,
-              keptAtStart: workspace.keptAtStart,
-              createdByThisTask: recordedApiCreatedPaths(ctx, task, workspace.projectDir),
-              deliversAnswer: opts.deliversAnswer,
-              ...(continuation !== undefined && { continuation }),
-              recordOutput,
-              writeGate: {
-                approvals,
-                approveWrite: (file) =>
-                  approveWrite({
-                    wctx: ctx,
-                    task,
-                    state: rebaseOnPersistedWorkflowState(ctx, state),
-                    approvals,
-                    file,
-                    signal,
-                  }),
-              },
-              seat: { ref: ctx, state },
+        const invoke = (attemptSignal: AbortSignal) =>
+          invokeRetry({
+            task,
+            lastError,
+            attempts: state.attempt,
+            projectDir: workspace.projectDir,
+            config: ctx.config,
+            implementer: ctx.implementer,
+            ...(ctx.implementerProfile !== undefined && {
+              implementerProfile: ctx.implementerProfile,
             }),
-        });
+            signal: attemptSignal,
+            sandboxEnv: workspace.sandboxEnv,
+            fileIgnoreProjectDir: ctx.projectDir,
+            changeDetection: workspace.changeDetection,
+            keptAtStart: workspace.keptAtStart,
+            createdByThisTask: recordedApiCreatedPaths(ctx, task, workspace.projectDir),
+            deliversAnswer: opts.deliversAnswer,
+            ...(continuation !== undefined && { continuation }),
+            recordOutput,
+            writeGate: {
+              approvals,
+              approveWrite: (file) =>
+                approveWrite({
+                  wctx: ctx,
+                  task,
+                  state: rebaseOnPersistedWorkflowState(ctx, state),
+                  approvals,
+                  file,
+                  signal: attemptSignal,
+                }),
+            },
+            seat: { ref: ctx, state },
+          });
+        const attempt = await runSeatCall(
+          {
+            ref: ctx,
+            state,
+            seat: 'build',
+            runner: ctx.config.implementer,
+            config: ctx.config,
+            profile: ctx.implementerProfile,
+            signal,
+            onStateChange: (next) => {
+              state = next;
+            },
+          },
+          async (attemptSignal) => {
+            const value = await withBuildWriteScope({
+              wctx: ctx,
+              state,
+              task,
+              workspace,
+              taskStartSnapshot: ctx.taskStartSnapshot,
+              signal: attemptSignal,
+              approvedFiles: approvals.approvedFiles,
+              run: () => invoke(attemptSignal),
+            });
+            return approvals.stop === undefined
+              ? implementerSeatAttempt(value, opts.retryFailureFallback)
+              : { ok: true, value };
+          },
+        );
+        return attempt.value;
       },
     });
     return { ...loop, approvals };

@@ -31,6 +31,11 @@ import {
   restartInterruptedTask,
 } from './resume-repair.js';
 
+import { restoreInterruptedBuildWrites } from '../../task/gates/interrupted-write.js';
+import type { OrchestratorCallbacks } from '../../types.js';
+import { retentionError } from '../../isolation/retention.js';
+import { pendingCheckoutApproval } from '../../isolation/attempt.js';
+
 type SavedStateContext = Readonly<{
   projectDir: string;
   sessionId: string;
@@ -44,14 +49,18 @@ type SavedStateInput = SavedStateContext &
     savedState: WorkflowState | undefined;
     setTrackedState: (s: WorkflowState) => void;
     signal: AbortSignal | undefined;
+    onTieredApproval?: OrchestratorCallbacks['onTieredApproval'];
   }>;
 
 type SettledSavedState = Readonly<{
-  savedState: WorkflowState | undefined;
   planSeatChanged: boolean;
   /** Read before a persisted seat wait is honored. */
   hasPendingRecovery: boolean;
-}>;
+}> &
+  (
+    | { savedState: WorkflowState | undefined; movedProject?: undefined }
+    | { savedState: WorkflowState; movedProject: Error }
+  );
 
 function pinApproveLevel(ctx: SavedStateContext, savedState: WorkflowState): WorkflowState {
   const { projectDir, sessionId } = ctx;
@@ -144,6 +153,26 @@ export async function settleSavedState(input: SavedStateInput): Promise<SettledS
   if (input.savedState === undefined) {
     return { savedState: undefined, planSeatChanged: false, hasPendingRecovery: false };
   }
+  const saved = input.savedState;
+  const task = saved.tasks[saved.currentTaskIndex];
+  let movedProject: Error | undefined;
+  // A parked checkout still has its confirmation prompt on Continue.
+  if (
+    saved.workspace?.kind !== 'checkout' ||
+    task === undefined ||
+    !(await pendingCheckoutApproval(input, task))
+  ) {
+    await restoreInterruptedBuildWrites(
+      input,
+      saved,
+      saved.workspace,
+      'continue',
+      input.onTieredApproval,
+    ).catch((cause: unknown) => {
+      if (!retentionError.isMoved(cause)) throw cause;
+      movedProject = cause;
+    });
+  }
   let savedState = pinApproveLevel(input, input.savedState);
   setTrackedState(savedState);
   await recordInterruptedCalls({ projectDir, sessionId, bus }, savedState);
@@ -164,6 +193,14 @@ export async function settleSavedState(input: SavedStateInput): Promise<SettledS
     );
     setTrackedState(savedState);
   }
+  // Close the previous call and reconcile its seats before a refused resume starts a new log segment.
+  if (movedProject !== undefined)
+    return {
+      savedState,
+      planSeatChanged,
+      hasPendingRecovery: savedState.pendingRecovery !== undefined,
+      movedProject,
+    };
   savedState = realignPassedTaskIndex(bus, savedState);
   savedState = await restoreUnresumedBriefCut({ projectDir, sessionId, bus, state: savedState });
   savedState = await settleStaleHalt({ projectDir, sessionId, bus, state: savedState });

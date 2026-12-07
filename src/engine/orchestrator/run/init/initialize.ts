@@ -72,10 +72,15 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     bus,
     config,
     modelCache,
+    onTieredApproval: opts.headless ? undefined : callbacks.onTieredApproval,
     savedState: newWorkflow ? undefined : (args.savedState ?? opts.savedState),
     setTrackedState,
     signal: opts.signal,
   });
+  if (settled.movedProject !== undefined) {
+    enterWorkspaceResume(settled.savedState);
+    throw settled.movedProject;
+  }
   const steerId = opts.steer?.text.trim() ? randomUUID() : undefined;
   const continuation = await resumeContinuation({
     ref: { projectDir, sessionId },
@@ -88,8 +93,8 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
   const seed = await readWorkspaceSeed(ref);
   const planningWorkspace = newWorkflow || seed !== null;
   const recorded = settled.savedState;
-  const enter = (savedState: WorkflowState | undefined) =>
-    enterRunState({
+  function enter(savedState: WorkflowState | undefined): WorkflowState {
+    return enterRunState({
       projectDir,
       sessionId,
       bus,
@@ -107,12 +112,16 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
         args.onEnteredState?.(bus, state);
       },
     });
+  }
+  function enterWorkspaceResume(state: WorkflowState): WorkflowState {
+    args.setTrackedBus?.(bus);
+    return enter(state);
+  }
   let entered: WorkflowState | undefined;
   if (planningWorkspace && recorded?.workspace !== undefined && !awaitsApply(recorded)) {
     // Report a workspace failure as part of this resume. Seat setup can call the planner, so
     // the workspace must be verified before that setup.
-    args.setTrackedBus?.(bus);
-    entered = enter(recorded);
+    entered = enterWorkspaceResume(recorded);
     await ensureRunWorkspace(ref, { config, isolation, bus }, entered, true);
   }
   const seats = await buildSeats({

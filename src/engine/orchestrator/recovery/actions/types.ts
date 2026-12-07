@@ -1,3 +1,4 @@
+import type { OrchestratorCallbacks } from '../../types.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { RecoveryAction } from '../../../../core/schemas/enums.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
@@ -12,6 +13,7 @@ export type RecoveryActionBlockedCode =
   | 'unsafe-continue'
   | 'missing-current-task'
   | 'skip-evidence-failed'
+  | 'unconfirmed-workspace-writes'
   | 'isolation-project-moved'
   | 'profile-not-found'
   | 'seat-swap-unavailable'
@@ -56,6 +58,7 @@ export interface ApplyRecoveryActionOptions {
   action: RecoveryAction;
   bus: EventBus;
   config?: Config | undefined;
+  onTieredApproval?: OrchestratorCallbacks['onTieredApproval'];
   modelCache?: ModelCacheAccessor | undefined;
   /** `revise`, `continue` and a seat-level retry: what the operator wants changed. */
   comment?: UserMessageInput | undefined;

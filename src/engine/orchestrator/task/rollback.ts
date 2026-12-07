@@ -8,6 +8,7 @@ import { labelError } from '../../../utils/format/errors.js';
 import { pluralize } from '../../../utils/pluralize.js';
 import { publishWarning } from '../publish/notice.js';
 import { publishWarningFromError } from '../publish/notice.js';
+import { protectedWriteClass } from '../approval/action-classifier.js';
 import { inferTaskOwnChangedFiles } from '../changed-files-baseline.js';
 import type { WorkflowContext } from '../types.js';
 import { restoreWorkspaceFiles } from '../isolation/entry-snapshot.js';
@@ -24,13 +25,17 @@ async function restoreSnapshotFiles(opts: {
   snapshot: ChangedFilesSnapshot;
   restoredMessage: (restoredFiles: string[], changes: string) => string;
   failureMessage: string;
+  keeps?: readonly string[] | undefined;
 }): Promise<string | undefined> {
+  const { keeps } = opts;
   try {
     const { restoredFiles, keptPaths, savedTo } = await restoreWorkspaceFiles({
       ref: { projectDir: opts.wctx.projectDir, sessionId: opts.wctx.sessionId },
       dir: opts.wctx.workspaceDir,
       snapshot: opts.snapshot,
-      files: undefined,
+      files: keeps?.length
+        ? (opts.snapshot.restoreFiles ?? []).filter((file) => !keeps.includes(file))
+        : undefined,
       checkout: loadState(opts.wctx)?.workspace?.kind === 'checkout',
     });
     const kept =
@@ -72,11 +77,13 @@ function savedTaskSnapshot(
  * `briefKept`, the files a put-back of the brief still acts on afterwards.
  */
 export async function restoreExhaustedTaskFiles(opts: {
+  keeps?: readonly string[] | undefined;
   wctx: RestoreContext;
   taskStartSnapshot: ChangedFilesSnapshot;
 }): Promise<{ message: string; briefKept: number | undefined } | undefined> {
   const snapshot = savedTaskSnapshot(opts.wctx, opts.taskStartSnapshot);
   const message = await restoreSnapshotFiles({
+    keeps: opts.keeps,
     wctx: opts.wctx,
     snapshot,
     restoredMessage: (restoredFiles, changes) =>
@@ -110,6 +117,7 @@ export function restoreHookDeniedTaskFiles(opts: {
  * started. The caller publishes the returned warning.
  */
 export async function restoreReplacedAttemptFiles(opts: {
+  keeps?: readonly string[] | undefined;
   wctx: RestoreContext;
   state: WorkflowState;
   task: Task;
@@ -117,6 +125,7 @@ export async function restoreReplacedAttemptFiles(opts: {
   const warnings: string[] = [];
   for (const snapshot of replacedAttemptWrites(opts.wctx, opts.state, opts.task)) {
     const warning = await restoreSnapshotFiles({
+      keeps: opts.keeps,
       wctx: opts.wctx,
       snapshot,
       restoredMessage: (restoredFiles, changes) =>
@@ -165,7 +174,10 @@ export async function restoreInterruptedTaskFiles(opts: {
       ? { ...snapshot, restoreFiles: undefined }
       : {
           ...snapshot,
-          restoreFiles: [...new Set([...(snapshot.restoreFiles ?? []), ...ownFiles])],
+          // Cold BUILD recovery owns protected entries, including the operator's Keep decisions.
+          restoreFiles: [...new Set([...(snapshot.restoreFiles ?? []), ...ownFiles])].filter(
+            (file) => protectedWriteClass(file, wctx.workspaceDir) === null,
+          ),
         },
     restoredMessage: (restoredFiles, changes) =>
       `Restored ${restoredFiles.length} unfinished ${changes} from the interrupted ${task.id}: ${restoredFiles.join(', ')}`,

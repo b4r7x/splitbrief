@@ -37,6 +37,16 @@ export const ChangedFilesSnapshotSchema = z.object({
   unfilteredEntries: z.literal(true).optional(),
   taskFileExists: z.record(z.string(), z.boolean()).optional(),
   checkoutRevision: z.number().int().nonnegative().optional(),
+  // The completed isolated BUILD or recovery decision that identified this version in this attempt.
+  protectedEntries: z
+    .record(
+      z.string(),
+      z.object({
+        source: z.enum(['writer', 'keep']),
+        fingerprint: z.string(),
+      }),
+    )
+    .optional(),
   /** Paths the task changed before returning control; later checkout edits do not grant restore authority. */
   restoreFiles: z.array(z.string()).optional(),
 });

@@ -32,20 +32,21 @@ afterEach(async () => {
 
 describe('a run continued from a moved project folder', () => {
   it.each([
-    ['a run', 'worktree'],
-    ['an in-place run', 'none'],
+    ['a run', 'worktree', 'SIGINT'],
+    ['an in-place run', 'none', 'SIGINT'],
+    ['a crashed worktree run', 'worktree', 'SIGKILL'],
   ] as const)(
     'says what to do when %s is continued after the project folder moved',
-    async (_run, isolation) => {
+    async (_run, isolation, signal) => {
       fixture = createStopContinueFixture(undefined, { isolation });
       const target = fixture;
 
       const parked = await startAndSignal(
         target,
-        'SIGINT',
+        signal,
         isolation === 'none' ? target.projectDir : target.isolationTreesDir,
       );
-      expect(parked.exitCode).toBe(130);
+      expect(parked.exitCode).toBe(signal === 'SIGINT' ? 130 : null);
       await endImplementerHold(target);
       const startedIn = realpathSync(target.projectDir);
       const moved = { ...target, projectDir: join(target.tmpDir, 'moved-project') };
@@ -67,6 +68,14 @@ describe('a run continued from a moved project folder', () => {
       expect(errors[0]).toMatchObject({ message: sentence });
       const resumeIndex = events.findLastIndex((event) => event.type === 'workflow_resumed');
       expect(resumeIndex).toBeGreaterThanOrEqual(0);
+      if (signal === 'SIGKILL') {
+        const interrupted = events.filter(
+          (event) =>
+            event.type === 'runner_call_error' && event.error.code === 'runner_interrupted',
+        );
+        expect(interrupted).toHaveLength(1);
+        expect(events.slice(0, resumeIndex)).toContain(interrupted[0]);
+      }
       // The live-event gate drops every event after the earlier cancellation, so the transcript renders the continuation only.
       const transcript = transcriptText(events.slice(resumeIndex));
       expect(transcript.split(STARTED_IN)).toHaveLength(2);

@@ -111,7 +111,7 @@ describe('a brief resumed in the worktree after a stop cut its first BUILD call'
 
     expect(readFileSync(join(opened.projectDir, 'src/a.ts'), 'utf8')).toBe('written\n');
     expect(shown).toEqual({
-      stopNow: 'stop execution; keep partial changes',
+      stopNow: 'keep ordinary and approved edits',
       title: 'Changes stay.',
     });
     await continued.dispose();

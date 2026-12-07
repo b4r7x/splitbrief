@@ -17,7 +17,7 @@ import {
   runWithCorrectionPasses,
 } from '../queue/build-corrections.js';
 import { settleMidCallDeliveries } from '../queue/mid-call.js';
-import { briefKeptCount, withAttemptRestoreScope } from './restore-scope.js';
+import { withBuildWriteScope } from './gates/interrupted-write.js';
 
 /** Records a steer as a correction of the brief, once for each message. */
 export function recordCorrection(
@@ -74,34 +74,35 @@ async function runAttempt(
   const { projectDir, sessionId, config } = wctx;
   const call = implementerCall(input, shared, signal, recordOutput);
   const seatRef = { projectDir, sessionId, bus: wctx.bus };
-  const attempt = await withAttemptRestoreScope({
-    ref: wctx,
-    dir: workspace.projectDir,
-    taskStartSnapshot: input.taskStartSnapshot,
-    kept: briefKeptCount(wctx, shared.state, task, input.taskStartSnapshot),
-    attemptSnapshot: workspace.snapshot,
-    run: () =>
-      runSeatCall(
-        {
-          ref: seatRef,
-          state: shared.state,
-          seat: 'build',
-          runner: config.implementer,
-          config,
-          profile: wctx.implementerProfile,
-          signal,
-          onStateChange: (next) => {
-            shared.state = next;
-            input.setTrackedState(next);
-          },
-        },
-        async (attemptSignal) => {
-          const value = await produce(input, shared, { call, partial }, attemptSignal);
-          if (shared.approvals.stop !== undefined) return { ok: true, value };
-          return implementerSeatAttempt(value, `Implementer call for ${task.id} failed`);
-        },
-      ),
-  });
+  const attempt = await runSeatCall(
+    {
+      ref: seatRef,
+      state: shared.state,
+      seat: 'build',
+      runner: config.implementer,
+      config,
+      profile: wctx.implementerProfile,
+      signal,
+      onStateChange: (next) => {
+        shared.state = next;
+        input.setTrackedState(next);
+      },
+    },
+    async (attemptSignal) => {
+      const value = await withBuildWriteScope({
+        wctx,
+        state: shared.state,
+        task,
+        workspace,
+        taskStartSnapshot: input.taskStartSnapshot,
+        signal: attemptSignal,
+        approvedFiles: shared.approvals.approvedFiles,
+        run: () => produce(input, shared, { call, partial }, attemptSignal),
+      });
+      if (shared.approvals.stop !== undefined) return { ok: true, value };
+      return implementerSeatAttempt(value, `Implementer call for ${task.id} failed`);
+    },
+  );
   return attempt.value;
 }
 

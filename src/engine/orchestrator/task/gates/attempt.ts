@@ -17,6 +17,8 @@ import { publishError } from '../../publish/notice.js';
 import { buildApprovalDeniedRecoveryIssue } from '../../recovery/builders/approval.js';
 import { parkStoppedRun, raisePendingRecovery } from '../../state-ops/halts.js';
 
+import { clearPendingBuildWrites } from './interrupted-write.js';
+
 export type GateDenial = {
   decision: GateChangedFilesDenial;
   /** The writes the denial actually removed; a file changed during the prompt is kept. */
@@ -126,6 +128,7 @@ export async function gateTaskAttempt(opts: {
             workspace,
             preApprovedFiles: approvals.approvedFiles,
           });
+  if (gate.outcome === 'allow' || gate.outcome === 'denied') await clearPendingBuildWrites(wctx);
   if (gate.denial !== undefined) {
     publishError({
       bus: wctx.bus,

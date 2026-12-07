@@ -10,6 +10,10 @@ import { assertProjectNotMoved, retentionError } from '../../isolation/retention
 import { runCodeDir } from '../../kept-work.js';
 import { closeRunIfOpen } from '../../run/close.js';
 import { transitionAndSave } from '../../state-ops/transition.js';
+import {
+  isUnconfirmedWorkspaceWrite,
+  restoreInterruptedBuildWrites,
+} from '../../task/gates/interrupted-write.js';
 import { skipHaltedBrief } from '../../task/skip-brief.js';
 import {
   currentRecoveryTask,
@@ -58,6 +62,27 @@ export async function applySkipCurrentTaskRecoveryAction(
     });
   }
 
+  let keeps: string[] = [];
+  if (opts.state.workspace && opts.state.workspace.kind !== 'checkout') {
+    try {
+      keeps = await restoreInterruptedBuildWrites(
+        opts,
+        opts.state,
+        opts.state.workspace,
+        'skip',
+        opts.onTieredApproval,
+      );
+    } catch (err) {
+      if (!isUnconfirmedWorkspaceWrite(err)) throw err;
+      return blockRecoveryAction({
+        ...opts,
+        issue,
+        code: 'unconfirmed-workspace-writes',
+        message: err.message,
+      });
+    }
+  }
+
   // A brief the planner cannot do is skipped for the planner's reason, so the transcript and the
   // review read why.
   const cannot = recoveryFactString(issue.facts, 'cannot');
@@ -92,6 +117,7 @@ export async function applySkipCurrentTaskRecoveryAction(
       bus: opts.bus,
       workspaceDir: runCodeDir(opts.projectDir, opts.state.workspace),
     },
+    keeps,
     state: applying,
     task: target,
     reason,

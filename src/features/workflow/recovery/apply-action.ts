@@ -5,6 +5,7 @@ import type { UserMessageInput } from '../../../core/types/user-input.js';
 import { applyRecoveryAction } from '../../../engine/orchestrator/recovery/actions/apply.js';
 import { withAtRestSession } from '../../../engine/orchestrator/run/liveness.js';
 import { readRecoveryActionState } from '../../../engine/orchestrator/recovery/actions/shared.js';
+import { openApprovalPrompt } from '../../../stores/prompts/approval.js';
 import { feedbackStore } from '../../../stores/ui/feedback.js';
 import { recoveryNoticeStore } from '../../../stores/workflow/recovery-notice.js';
 import { runResumePolicy } from '../resume/policy.js';
@@ -67,6 +68,7 @@ export async function applyAction(
       state: current,
       action,
       bus: driver.bus,
+      onTieredApproval: openApprovalPrompt,
       config: prepared.config,
       // End run reads no config, so a file that does not load cannot keep the run open.
       ...(action === 'end-run' ? {} : { entryConfig: nextEntryConfig(driver.entry).config }),

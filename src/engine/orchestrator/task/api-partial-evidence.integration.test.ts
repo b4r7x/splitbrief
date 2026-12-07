@@ -521,8 +521,8 @@ describe('a partial apply in the checkout mode', () => {
     expect(existsSync(join(projectDir, ANCHOR))).toBe(true);
     expect(readFileSync(join(projectDir, ANCHOR), 'utf-8')).toBe(LANDED);
     expect(existsSync(join(sessionDir(projectDir, sessionId), 'reverted'))).toBe(false);
-    expect(halted.pendingRecovery?.details).toContain(
-      'The files this attempt changed stay in your checkout.',
+    expect(halted.pendingRecovery?.details?.join(' ')).toContain(
+      'Ordinary and approved edits stay in your checkout.',
     );
   });
 });

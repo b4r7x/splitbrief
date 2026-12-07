@@ -55,7 +55,7 @@ export function stopSheetRows(input: StopSheetInput): StopRow[] {
         ? 'park the run; keep it open'
         : input.currentTaskId === null || input.briefKept === 0
           ? 'stop execution; keep the run open'
-          : 'stop execution; keep partial changes',
+          : 'keep ordinary and approved edits',
     },
   ];
   // A pause that is already pending has nothing left to ask for: the second row is the way back.

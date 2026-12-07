@@ -38,7 +38,7 @@ it('the stop sheet at 40x12 names the actions and words it hides', async () => {
       `End run is hidden and no ↓ more names it:\n${sheet.join('\n')}`,
     ).toBe(true);
     expect(
-      shown.includes(solid('stop execution; keep partial changes')) || marked,
+      shown.includes(solid('keep ordinary and approved edits')) || marked,
       `the selected Stop now loses words with no mark:\n${sheet.join('\n')}`,
     ).toBe(true);
   } finally {
@@ -95,7 +95,7 @@ async function openStopSheet(
 it('keeps the selected stop action and its scroll mark in the built CLI at 40x12', () =>
   openStopSheet({ cols: 40, rows: 12 }, (frame) => {
     expect(frame, frame).toMatch(/▌ Stop now/u);
-    expect(solid(frame), frame).toContain(solid('stop execution; keep partial changes'));
+    expect(solid(frame), frame).toContain(solid('keep ordinary and approved edits'));
     expect(frame, frame).toContain('↓ more');
   }));
 

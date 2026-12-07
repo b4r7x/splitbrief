@@ -123,7 +123,7 @@ describe('stopSheetRows', () => {
     });
 
     expect(idle[0]?.consequence).toBe('stop execution; keep the run open');
-    expect(building[0]?.consequence).toBe('stop execution; keep partial changes');
+    expect(building[0]?.consequence).toBe('keep ordinary and approved edits');
   });
 
   it('claims no partial changes on Stop now once a revert left none of the brief files', () => {
@@ -137,7 +137,7 @@ describe('stopSheetRows', () => {
 
     expect(rows(0)[0]?.consequence).toBe('stop execution; keep the run open');
     expect(rows(0).map((row) => row.id)).toEqual(['stop-now', 'pause-after-brief', 'end-run']);
-    expect(rows(1)[0]?.consequence).toBe('stop execution; keep partial changes');
+    expect(rows(1)[0]?.consequence).toBe('keep ordinary and approved edits');
   });
 
   it('claims kept changes on End run only when End run leaves some', () => {
@@ -201,7 +201,7 @@ describe('stopMenuRows', () => {
     });
 
     expect(rows.map((row) => [row.id, row.consequence])).toEqual([
-      ['stop-now', 'stop execution; keep partial changes'],
+      ['stop-now', 'keep ordinary and approved edits'],
       ['pause-after-brief', 'finish T002 including checks and review; do not start T003'],
       ['end-run', 'stop execution; close this run; keep changes'],
     ]);
@@ -621,7 +621,7 @@ describe('the stop sheet after a revert or a restore of the running brief', () =
     };
   };
   const KEPT = {
-    stopNow: 'stop execution; keep partial changes',
+    stopNow: 'keep ordinary and approved edits',
     endRun: 'stop execution; close this run; keep changes',
     footer: 'Changes stay.',
   };
@@ -825,7 +825,7 @@ describe('the stop sheet between a brief start and its first BUILD call', () => 
     };
   };
   const KEPT = {
-    stopNow: 'stop execution; keep partial changes',
+    stopNow: 'keep ordinary and approved edits',
     endRun: 'stop execution; close this run; keep changes',
     footer: 'Changes stay.',
   };

@@ -1,3 +1,11 @@
+import {
+  CONFIRM_PHRASE,
+  type TieredApprovalRequest,
+  type TieredApprovalResponse,
+} from '../../../core/approval/types.js';
+import { WORKFLOW_CANCEL_REASON_USER } from '../../../engine/events/workflow-cancel.js';
+import { stripTerminalControls } from '../../../utils/display-text/sanitize.js';
+import { promptForLine } from '../../custom-runner-prompts.js';
 import { CONFIG_RELATIVE_PATH } from '../../../core/config/load/document.js';
 import { loadConfig } from '../../../core/config/load/io.js';
 import { configError } from '../../../core/config/errors.js';
@@ -76,6 +84,22 @@ function recoveryActionBus({ sessionId, opts }: RunActionInput, inRunScreen = fa
   });
 }
 
+async function askAboutProtectedWrite(
+  request: TieredApprovalRequest,
+): Promise<TieredApprovalResponse> {
+  const answer = (
+    await promptForLine(
+      `${stripTerminalControls(request.actionDescription)}\nType "${CONFIRM_PHRASE}" to keep it, or "put back" to restore it. Enter cancels: `,
+    )
+  ).trim();
+  if (answer === CONFIRM_PHRASE)
+    return { decision: 'confirm', phrase: answer, reason: 'keep this version' };
+  return {
+    decision: 'deny',
+    reason: answer === 'put back' ? 'user_denied' : WORKFLOW_CANCEL_REASON_USER,
+  };
+}
+
 /**
  * A recovery action answers the pending recovery before the run re-enters: the same
  * transition the TUI panel applies, taken from the resume line an earlier halt
@@ -92,6 +116,7 @@ async function applyClaimedRecoveryAction(
     state: readRecoveryActionState(ref, args.state),
     action: args.action,
     bus: recoveryActionBus(args),
+    onTieredApproval: args.opts.json || args.opts.plain ? undefined : askAboutProtectedWrite,
     config,
     modelCache: modelCacheStore,
   });

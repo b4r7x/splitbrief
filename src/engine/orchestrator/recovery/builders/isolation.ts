@@ -79,7 +79,7 @@ export function buildLeftIsolationRecoveryIssue(opts: RunnerFailureRecoveryOptio
         evidence,
         opts.inPlace === undefined
           ? "Your checkout gets the run's changes only through Apply."
-          : 'The files this attempt changed stay in your checkout.',
+          : `Ordinary and approved edits stay in your checkout. Backups of unconfirmed protected writes go in ${opts.inPlace.revertedDir} on restore.`,
       ],
       actions: haltActions('implementer-left-isolation', [
         'retry-same-worker',

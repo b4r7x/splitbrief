@@ -1,3 +1,6 @@
+import type { WorkflowState } from '../../../core/schemas/workflow/state.js';
+import { invokeRetryAttempt } from './invoke.js';
+import { attemptBrief } from '../kept-work.js';
 import { plainUserMessage } from '../../../core/types/user-input.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fileSystem from 'node:fs';
@@ -171,6 +174,90 @@ function configWithProfiles(): Config {
 }
 
 describe('runRetryStep', () => {
+  it("uses the invocation's current BUILD runner and config for a changed profile", async () => {
+    const ref = setupProject();
+    const task = makeTask();
+    const state = makeImplState([task]);
+    saveState(ref, state);
+    const claudeCode = { kind: 'cli', tool: 'claude-code' } as const;
+    const config = makeNoValidationConfig({
+      implementer: claudeCode,
+      implementerProfiles: {
+        default: 'small',
+        profiles: { big: claudeCode, small: { kind: 'cli', tool: 'codex' } },
+      },
+    });
+    const retry = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: false,
+        output: '',
+        error: "You've hit your usage limit. Try again in 5 minutes.",
+      })
+      .mockResolvedValueOnce({ success: true, output: 'fixed' });
+    const invoker = makeImplementerRetryInvoker({
+      context: defaultContext,
+      kind: 'correction',
+      sessionId: ref.sessionId,
+      languageContext: buildLanguageContext('typescript'),
+      phase: 'implementing',
+    });
+
+    const taskStartSnapshot = await getChangedFilesSnapshot(ref.projectDir);
+    const ctx = {
+      ...makeWctx({
+        ...ref,
+        config,
+        implementer: makeImplementer({ retry }),
+        implementerProfile: 'big',
+      }),
+      taskStartSnapshot,
+    };
+    const workspace = await ctx.isolation.acquire({
+      config,
+      role: 'implementer',
+      brief: attemptBrief(state, task, taskStartSnapshot),
+    });
+    vi.useFakeTimers();
+    const pending = invokeRetryAttempt(
+      {
+        ctx,
+        task,
+        state,
+        lastError: 'check failed',
+        attempts: 1,
+        method: 'local',
+        transitionType: 'VALIDATION_PASS',
+        retryFailureFallback: 'retry failed',
+        invokeRetry: invoker,
+      },
+      workspace,
+    );
+    let settled = false;
+    void pending.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    let wait: WorkflowState['seatWait'];
+    try {
+      while (!settled) {
+        wait ??= loadState(ref)?.seatWait;
+        await vi.advanceTimersByTimeAsync(vi.getTimerCount() === 0 ? 1 : 30_000);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    const result = await pending;
+
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(result.value.runner).toBe(config.implementer);
+    expect(wait?.holds).toEqual({ tool: 'claude-code', kind: 'cli', profile: 'big' });
+  });
+
   it('refuses to move a validating brief into BUILD before its caller resumes it', async () => {
     const ref = setupProject();
     mkdirSync(join(ref.projectDir, 'src'), { recursive: true });

@@ -69,6 +69,7 @@ export async function withAttemptRestoreScope<T>(
     ref: SessionRef;
     dir: string;
     attemptSnapshot?: ChangedFilesSnapshot | undefined;
+    recordIsolatedBuildWrites?: ((files: readonly string[]) => Promise<void>) | undefined;
     run: () => Promise<T>;
   } & BriefRestoreTarget,
 ): Promise<T> {
@@ -150,7 +151,10 @@ export async function withAttemptRestoreScope<T>(
       } finally {
         writer?.finish(writes);
       }
-      if (scope !== undefined) recordWrites(written);
+      if (scope !== undefined) {
+        await opts.recordIsolatedBuildWrites?.(written);
+        recordWrites(written);
+      }
     };
     if (writer === undefined) await settle();
     else await withCheckoutWriteLock(dir, settle);

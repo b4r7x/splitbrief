@@ -87,7 +87,9 @@ describe('isolation halts of a call that ran in the checkout itself', () => {
     expect(formatRecoveryHeadline(left)).toBe('T004 wrote outside your checkout');
     expect(left.details[0]).not.toContain('outside the workspace');
     expect(left.details[0]).toContain('Bash: touch ~/x');
-    expect(left.details[1]).toBe('The files this attempt changed stay in your checkout.');
+    expect(left.details[1]).toContain('Ordinary and approved edits stay in your checkout.');
+    expect(left.details[1]).toContain('unconfirmed protected writes');
+    expect(left.details[1]).toContain(inPlace.revertedDir);
     expect(changed.details[1]).toBe(
       'SPLITBRIEF puts back checkout files it can attribute to this attempt. The replaced files are saved in .splitbrief/sessions/s1/reverted when it puts files back. The git change stays for you to check.',
     );

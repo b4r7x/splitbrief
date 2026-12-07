@@ -3,9 +3,9 @@ import {
   withoutGeneratedToolState,
   type ToolFileStart,
 } from '../../runners/internal-state.js';
-import { lstat, mkdir, readlink, realpath } from 'node:fs/promises';
-import { existsSync, type Stats } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdir, realpath } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { revertedDir, sessionDir } from '../../../core/paths.js';
 import type { ChangedFilesSnapshot } from '../../../core/schemas/workflow/changed-files.js';
 import type { SessionRef } from '../../../core/types/session-ref.js';
@@ -13,7 +13,6 @@ import { evidenceLedgerPath, mutateEvidenceLedger } from '../../../core/evidence
 import { evidenceError } from '../../../core/evidence/errors.js';
 import { getGitForDir } from '../../../lib/git/client.js';
 import { GIT_EMPTY_TREE_HASH } from '../../../lib/git/refs.js';
-import { isENOENT } from '../../../utils/errno.js';
 import { withCheckoutWriteLock } from '../../checkout-write.js';
 import {
   beginCheckoutWriter,
@@ -35,7 +34,11 @@ import {
   writeConfinedSymlink,
 } from '../approval/file-snapshots/entry/write.js';
 import { readProjectSymlink } from '../approval/file-snapshots/entry/link.js';
-import { readConfinedEntry, type ChangeEntry } from '../approval/file-snapshots/entry/read.js';
+import {
+  readChangeEntry,
+  readConfinedEntry,
+  type ChangeEntry,
+} from '../approval/file-snapshots/entry/read.js';
 import {
   entryToRestore,
   restoreDirtyFilesFromSnapshot,
@@ -184,27 +187,37 @@ export async function captureWorkspaceSnapshot(
 export async function saveReplacedEntries(
   ref: SessionRef,
   files: readonly string[],
+  dir = ref.projectDir,
 ): Promise<string | undefined> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const folder = join(ref.projectDir, revertedDir(ref), stamp);
   let saved = false;
   for (const file of files) {
-    let stat: Stats;
-    try {
-      stat = await lstat(join(ref.projectDir, file));
-    } catch (err) {
-      if (isENOENT(err)) continue;
-      throw err;
-    }
+    const entry = await readChangeEntry(dir, file);
+    if (entry.kind === 'absent') continue;
     await mkdir(folder, { recursive: true, mode: 0o700 });
-    if (stat.isSymbolicLink()) {
-      await writeConfinedSymlink(folder, file, await readlink(join(ref.projectDir, file)));
-    } else if (stat.isFile()) {
-      await writeConfinedEntry(folder, file, await readConfinedEntry(ref.projectDir, file));
-    } else continue;
+    await writeConfinedEntryOrLink(folder, file, entry);
     saved = true;
   }
   return saved ? folder : undefined;
+}
+
+export async function putBackIsolatedEntry(
+  ref: SessionRef,
+  dir: string,
+  snapshot: ChangedFilesSnapshot,
+  file: string,
+  checkEntry: () => Promise<void>,
+): Promise<{ restoredFiles: string[]; savedTo?: string | undefined }> {
+  await checkEntry();
+  const entry = await entryToRestore(dir, snapshot, file, entryStoreDir(ref));
+  const backup = await saveReplacedEntries(ref, [file], dir);
+  await writeConfinedEntryOrLink(dir, file, entry, checkEntry);
+  if (entry.kind === 'absent') recordRemovedPaths(ref, dir, [file]);
+  return {
+    restoredFiles: [file],
+    savedTo: backup === undefined ? undefined : relative(ref.projectDir, backup),
+  };
 }
 
 /** The paths `snapshot.restoreFiles` records as the task's writes that changed since `snapshot`. */

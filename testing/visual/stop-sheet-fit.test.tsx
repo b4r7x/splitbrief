@@ -52,7 +52,7 @@ it('the 40x12 stop sheet never cuts the selected action or hides actions without
       `End run is hidden and no ↓ more names it:\n${rows.join('\n')}`,
     ).toBe(true);
     expect(
-      shown.includes(solid('stop execution; keep partial changes')) || marked,
+      shown.includes(solid('keep ordinary and approved edits')) || marked,
       `the selected Stop now loses words with no mark:\n${rows.join('\n')}`,
     ).toBe(true);
   } finally {
@@ -61,7 +61,7 @@ it('the 40x12 stop sheet never cuts the selected action or hides actions without
 });
 
 it.each([
-  { rows: 11, consequence: /stop execution;\s+keep\s+partial\s+changes/u, clipped: false },
+  { rows: 11, consequence: /keep\s+ordinary\s+and\s+approved\s+edits/u, clipped: false },
   { rows: 10, consequence: /…$/u, clipped: true },
 ])('fits Stop now and its mark at 40x$rows', async ({ rows, consequence, clipped }) => {
   const catalogued = findVisualScenario('workflow-stop-sheet-short');

@@ -155,6 +155,7 @@ function withStandardSides(diff: string): string {
 export async function writeRunPatch(
   ref: SessionRef,
   workspace: NonNullable<WorkflowState['workspace']>,
+  excluded: readonly string[] = [],
 ): Promise<string | null> {
   const { projectDir, sessionId } = ref;
   const base = indexManifest(await readManifest(projectDir, sessionId, workspace.base.snapshotId));
@@ -166,7 +167,7 @@ export async function writeRunPatch(
     workspaceEntryOptions(ref, workspace),
   );
   const paths = [...new Set([...basePaths, ...visible])]
-    .filter((path) => !ignored.has(path))
+    .filter((path) => !ignored.has(path) && !excluded.includes(path))
     .filter((path) => !isInternalGitStatusPath(path))
     .sort();
 

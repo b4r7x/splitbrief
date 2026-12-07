@@ -7,15 +7,12 @@ import type {
 import type { LanguageContext } from '../../spec/prompts/language-context.js';
 import type { ProjectContext } from '../../../core/state/types.js';
 import { lineageAttemptsOf } from '../../../core/state/lineage.js';
-import type { SeatAttempt } from '../../runners/seat-failure/transient.js';
 import {
   absorbBuildCorrections,
   buildCorrectionInput,
   runWithCorrectionPasses,
 } from '../queue/build-corrections.js';
 import { recordedApiCreatedPaths } from '../evidence/target-writes.js';
-import { runSeatCall } from './seat/call.js';
-import { implementerSeatAttempt } from './seat/call.js';
 import type { RetryInvokeArgs, RetryInvokeResult } from './types.js';
 import { createImplementerTextHandler } from '../publish/runner.js';
 import type { SteeringPort } from '../../calls/steering.js';
@@ -33,12 +30,12 @@ import { recoveryBuilderForRunnerOutcome } from '../recovery/builders/runner-out
 
 async function invokeBuild(
   call: () => Promise<ImplementerResult>,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
 ): Promise<ImplementerResult> {
   try {
     return await call();
   } catch (err) {
-    if (signal.aborted || isAbortError(err) || sessionError.isLocalSaveFailure(err)) throw err;
+    if (signal?.aborted || isAbortError(err) || sessionError.isLocalSaveFailure(err)) throw err;
     if (cliToolCheckError.isFailed(err)) {
       const signedOut = err.data.cause === 'unauthenticated';
       return {
@@ -124,103 +121,79 @@ export function makeImplementerRetryInvoker(opts: {
       createdByThisTask === undefined
         ? {}
         : { createdByThisTask: recordedApiCreatedPaths(seat.ref, task, projectDir) };
-    const produce = async (attemptSignal: AbortSignal): Promise<SeatAttempt<RetryInvokeResult>> => {
-      await settleMidCallDeliveries(seat.ref);
-      absorb();
-      const call: ImplementerOptions = {
-        task,
-        ...(opts.steering !== undefined && { steering: opts.steering }),
-        projectDir,
-        config,
-        context: opts.context,
-        languageContext: opts.languageContext,
-        onOutput,
-        sessionId: opts.sessionId,
-        phase: opts.phase,
-        lineageAttempt: lineageAttemptsOf(state, task) + 1,
-        keptAtStart,
-        signal: attemptSignal,
-        sandboxEnv,
-        fileIgnoreProjectDir,
-        changeDetection,
-        plan: state.plan,
-        approveWrite: writeGate?.approveWrite,
-      };
-      const currentCall = async (followup: boolean): Promise<ImplementerOptions> => {
-        const { continuation: correction, images } = await buildCorrectionInput(
-          state,
-          task,
-          imageContext,
-          (next) => {
-            state = next;
-          },
-        );
-        const guidance =
-          followup || deliversAnswer === true ? unfinishedGuidance(state, task) : undefined;
-        return {
-          ...call,
-          images,
-          ...((continuation !== undefined ||
-            correction !== undefined ||
-            guidance !== undefined) && {
-            continuation: {
-              ...continuation,
-              ...correction,
-              ...(guidance !== undefined && { guidance }),
-            },
-          }),
-          allowNoChange:
-            followup ||
-            task.fix !== undefined ||
-            deliversAnswer === true ||
-            continuation?.kept !== undefined,
-          ...creationOwnership(),
-        };
-      };
-      const result = await runWithCorrectionPasses({
-        ref: seat.ref,
-        first: () =>
-          invokeBuild(
-            async () =>
-              implementer.retry({
-                ...(await currentCall(false)),
-                error: lastError,
-                attempt: attempts,
-                kind: opts.kind,
-              }),
-            attemptSignal,
-          ),
-        pass: () =>
-          invokeBuild(async () => implementer.implement(await currentCall(true)), attemptSignal),
-        absorb,
-        signal: attemptSignal,
-        application: {
-          wctx: seat.ref,
-          state: () => state,
-          task,
-          workspacePath: projectDir,
-        },
-      });
-      const value = { ...result, runner: config.implementer };
-      if (writeGate?.approvals.stop !== undefined) return { ok: true, value };
-      return implementerSeatAttempt(value, `The ${opts.kind} retry failed`);
+    await settleMidCallDeliveries(seat.ref);
+    absorb();
+    const call: ImplementerOptions = {
+      task,
+      ...(opts.steering !== undefined && { steering: opts.steering }),
+      projectDir,
+      config,
+      context: opts.context,
+      languageContext: opts.languageContext,
+      onOutput,
+      sessionId: opts.sessionId,
+      phase: opts.phase,
+      lineageAttempt: lineageAttemptsOf(state, task) + 1,
+      keptAtStart,
+      signal,
+      sandboxEnv,
+      fileIgnoreProjectDir,
+      changeDetection,
+      plan: state.plan,
+      approveWrite: writeGate?.approveWrite,
     };
-
-    const attempt = await runSeatCall(
-      {
-        ref: seat.ref,
+    const currentCall = async (followup: boolean): Promise<ImplementerOptions> => {
+      const { continuation: correction, images } = await buildCorrectionInput(
         state,
-        seat: 'build',
-        runner: config.implementer,
-        config,
-        profile: seat.ref.implementerProfile,
-        ...(signal !== undefined && { signal }),
-        onStateChange: (next) => {
+        task,
+        imageContext,
+        (next) => {
           state = next;
         },
+      );
+      const guidance =
+        followup || deliversAnswer === true ? unfinishedGuidance(state, task) : undefined;
+      return {
+        ...call,
+        images,
+        ...((continuation !== undefined || correction !== undefined || guidance !== undefined) && {
+          continuation: {
+            ...continuation,
+            ...correction,
+            ...(guidance !== undefined && { guidance }),
+          },
+        }),
+        allowNoChange:
+          followup ||
+          task.fix !== undefined ||
+          deliversAnswer === true ||
+          continuation?.kept !== undefined,
+        ...creationOwnership(),
+      };
+    };
+    const result = await runWithCorrectionPasses({
+      ref: seat.ref,
+      first: () =>
+        invokeBuild(
+          async () =>
+            implementer.retry({
+              ...(await currentCall(false)),
+              error: lastError,
+              attempt: attempts,
+              kind: opts.kind,
+            }),
+          signal,
+        ),
+      pass: () => invokeBuild(async () => implementer.implement(await currentCall(true)), signal),
+      absorb,
+      signal,
+      application: {
+        wctx: seat.ref,
+        state: () => state,
+        task,
+        workspacePath: projectDir,
       },
-      produce,
-    );
-    return attempt.value;
+    });
+    return { ...result, runner: config.implementer };
   };
 }

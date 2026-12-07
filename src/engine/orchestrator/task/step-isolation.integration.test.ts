@@ -251,6 +251,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
    */
   type CallResult = {
     success: boolean;
+    error?: string;
     outcome?: 'implementer-left-isolation' | 'checkout-changed';
     applyResult?: BundleApplyResult;
   };
@@ -261,6 +262,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
    * scripted answers throws, or fails with `consultStop` as the planner tool's own failed call.
    */
   async function runUntilHalt(opts: {
+    callbacks?: Parameters<typeof makeCallbacks>[0];
     implement: (dir: string) => CallResult;
     retry?: (dir: string) => CallResult;
     answers: Array<() => ConsultAnswer>;
@@ -276,7 +278,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
         ? { success: true, output: 'ok', usage }
         : {
             success: false,
-            error: 'seat error',
+            error: call.error ?? 'seat error',
             usage,
             ...(call.outcome !== undefined && { outcome: call.outcome }),
             ...(call.applyResult !== undefined && { applyResult: call.applyResult }),
@@ -334,7 +336,7 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
       makeWorkflowContext({
         projectDir,
         sessionId,
-        callbacks: makeCallbacks().callbacks,
+        callbacks: makeCallbacks(opts.callbacks).callbacks,
         implementer,
         bus: recorder.bus,
         isolation,
@@ -383,6 +385,37 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     message: 'Individual quota reached. Please upgrade your subscription to increase your limits.',
   };
   const restoreRow = expect.objectContaining({ message: expect.stringMatching(/^Restored /) });
+
+  it.each(['connect ECONNREFUSED', 'HTTP 429 (retry-after: 1)'])(
+    'settles a guided BUILD before its automatic retry after %s',
+    async (failure) => {
+      const observed: { protected: boolean; ordinary: string }[] = [];
+      let attempts = 0;
+      const { recorder } = await runUntilHalt({
+        implement: () => ({ success: false }),
+        retry: (dir) => {
+          if (++attempts === 1) {
+            write(dir, 'requirements.txt', 'unconfirmed');
+            write(dir, 'src/main.ts', 'ordinary partial work');
+            return { success: false, error: failure };
+          }
+          observed.push({
+            protected: existsSync(join(dir, 'requirements.txt')),
+            ordinary: read(dir, 'src/main.ts'),
+          });
+          return { success: false };
+        },
+        answers: [() => guidanceConsult('Repair ordinary work.')],
+      });
+      expect(observed).toEqual([{ protected: false, ordinary: 'ordinary partial work' }]);
+      const event = failure.startsWith('HTTP') ? 'seat_wait_started' : 'seat_retry';
+      const restore = recorder.events.findIndex(
+        (e) => e.type === 'warning' && e.message.includes('requirements.txt'),
+      );
+      expect(restore).toBeGreaterThanOrEqual(0);
+      expect(recorder.events.findIndex((e) => e.type === event)).toBeGreaterThan(restore);
+    },
+  );
 
   it('keeps the files of a failed first call for the consult and the next attempt', async () => {
     const seen: string[] = [];
@@ -466,6 +499,51 @@ describe('runSingleTask — what a revert or a restore leaves of the brief', () 
     );
     expect(existsSync(join(workspaceDir, 'src/helper.ts'))).toBe(false);
     expect(read(workspaceDir, 'src/extra.ts')).toBe('export const extra = 0;\n');
+  });
+
+  it.each(['first', 'retry', 'throw'] as const)(
+    'settles protected writes before handing back a %s BUILD call',
+    async (route) => {
+      const stopped = (dir: string): CallResult => {
+        write(dir, 'package.json', '{}');
+        write(dir, 'src/main.ts', 'ordinary partial work');
+        if (route === 'throw') throw new Error('tool stopped');
+        return { success: false, outcome: 'implementer-left-isolation' };
+      };
+      const { state, workspaceDir } = await runUntilHalt({
+        implement: route === 'retry' ? () => ({ success: false }) : stopped,
+        retry: stopped,
+        answers: route === 'retry' ? [() => guidanceConsult('Try again.')] : [],
+      });
+      expect(existsSync(join(workspaceDir, 'package.json'))).toBe(false);
+      expect(read(workspaceDir, 'src/main.ts')).toBe('ordinary partial work');
+      if (route !== 'throw')
+        expect(state.pendingRecovery?.reason).toBe('implementer-left-isolation');
+    },
+  );
+
+  it('keeps a confirmed manifest when a stopped retry also writes an unconfirmed lockfile', async () => {
+    const { workspaceDir, state } = await runUntilHalt({
+      callbacks: {
+        onTieredApproval: async ({ actionDescription }) =>
+          actionDescription === 'write package.json'
+            ? { decision: 'confirm', phrase: 'I confirm', reason: 'Reviewed the manifest.' }
+            : { decision: 'deny', reason: 'Keep the original lockfile.' },
+      },
+      implement: (dir) => {
+        write(dir, 'package.json', '{"version":"1"}');
+        return { success: true };
+      },
+      retry: (dir) => {
+        write(dir, 'package.json', '{"version":"2"}');
+        write(dir, 'yarn.lock', 'unconfirmed');
+        return { success: false, outcome: 'implementer-left-isolation' };
+      },
+      answers: [() => guidanceConsult('Try again.')],
+    });
+    expect(state.pendingRecovery?.reason).toBe('implementer-left-isolation');
+    expect(read(workspaceDir, 'package.json')).toBe('{"version":"2"}');
+    expect(existsSync(join(workspaceDir, 'yarn.lock'))).toBe(false);
   });
 
   it('keeps the files of a call whose runner reported a defect, as that halt asks no consult', async () => {

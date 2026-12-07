@@ -26,6 +26,7 @@ type SkipBriefOptions = {
   task: Task;
   reason: string;
   taskStartSnapshot: ChangedFilesSnapshot | undefined;
+  keeps?: readonly string[] | undefined;
   expectedRevision?: number | undefined;
 };
 
@@ -64,7 +65,7 @@ export async function skipHaltedBrief(
   const own =
     taskStartSnapshot === undefined
       ? undefined
-      : await restoreExhaustedTaskFiles({ wctx, taskStartSnapshot });
+      : await restoreExhaustedTaskFiles({ wctx, taskStartSnapshot, keeps: opts.keeps });
   const restoreWarning = await withReplacedAttempts(opts, own?.message);
   if (own === undefined || own.briefKept === 0) await releaseRetainedWorkspace(wctx);
   return { state: await recordSkip(opts, route), restoreWarning };
@@ -108,6 +109,7 @@ async function withReplacedAttempts(
     wctx: opts.wctx,
     state: opts.state,
     task: opts.task,
+    keeps: opts.keeps,
   });
   const warnings = [own, replaced].filter((warning) => warning !== undefined);
   return warnings.length === 0 ? undefined : warnings.join('. ');
