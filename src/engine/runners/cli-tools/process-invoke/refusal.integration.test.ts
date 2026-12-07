@@ -502,10 +502,12 @@ it('A keeps a credential fragment out of the refusal', async () => {
 it('A preserves the stdin transport diagnostic', async () => {
   await withTempDir('cursor-padded-stdin', async (dir) => {
     const note = 'server closed its input pipe';
+    // Each ideographic space takes three UTF-8 bytes. Each side exceeds half the 64 KiB capture.
+    const padding = '\u3000'.repeat(11_000);
     const hold = makeFifo(join(dir, 'hold'));
     const trap = [
       'wait "$holder" 2>/dev/null',
-      writeStderr(`${' '.repeat(40_000)}${note}${' '.repeat(40_000)}`),
+      writeStderr(`${padding}${note}${padding}`),
       'exit 0',
     ].join('\n');
     const body = [
