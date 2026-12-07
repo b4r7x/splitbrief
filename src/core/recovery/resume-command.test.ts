@@ -39,6 +39,16 @@ describe('formatResumeCommand', () => {
     ).toBe('splitbrief continue s1 --action retry');
   });
 
+  it('opens the terminal for a retry that needs protected write approval', () => {
+    const issue = makeRecoveryIssue({
+      reason: 'approval-denied',
+      facts: { denialReason: 'APPROVAL_REQUIRED' },
+    });
+
+    expect(formatResumeCommand('s1', issue, false)).toBe('splitbrief continue s1');
+    expect(continuesHeadless(issue)).toBe(false);
+  });
+
   it('names the end-run action', () => {
     expect(
       formatResumeCommand('s1', makeRecoveryIssue({ recommendedAction: 'end-run' }), false),

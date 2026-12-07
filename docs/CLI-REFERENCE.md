@@ -873,6 +873,15 @@ Continue with: splitbrief continue 2026-09-13-add-auth --action switch-seat:clau
 
 A quota halt ends the first line with the clock its limit resets on, spelled when the line is printed; with `--json`, the halt's `error` event record carries it as `resetAt`. The `Continue with:` line is the command to paste. When the recommended action is one `continue` cannot take on its own, the line opens the recovery panel and names the row to choose there, in the panel's own words: `Continue with: splitbrief continue 2026-09-13-add-auth, then choose Continue in the recovery panel`. That line carries no `[--plain|--json]`: the panel needs the TUI. A halt that offers **Accept as is** prints one more line with that command, which needs no panel: `Accept as is: splitbrief continue 2026-09-13-add-auth --action accept-as-is [--plain|--json]`. When the change is too large for the REVIEW seat, the line starts with `Skip review with a note:`. With `--json`, `availableActions` lists `accept-as-is` for such a halt. Some review halts fail again on the same review seat: the seat cannot see the renders, or its context is too small. Their line adds the flag that changes the seat: `Continue with: splitbrief continue 2026-09-13-add-auth --reviewer <tool> --action retry [--plain|--json]`. Put the new review tool in place of `<tool>`. With `--json` the same facts also arrive on stdout as a `recovery_required` record carrying `reason`, `status`, `message`, `taskId`, `files`, `availableActions`, `recommendedAction` and `resumeCommand`. The record leaves out `files` when the list would pass the record's size limit.
 
+When a protected write stops BUILD with `APPROVAL_REQUIRED`, stderr ends with two lines in both headless modes.
+
+```text
+Continue with: splitbrief continue <id>
+In the terminal, choose Try again to approve or deny the protected write, or choose End run.
+```
+
+The `resumeCommand` field in both JSON recovery records contains only `splitbrief continue <id>`. The `availableActions` field lists the choices.
+
 ### Planning session
 
 There are no workflow modes. Every run plans in one session: one typed planner call, plus one per question round (at most two rounds), plus at most one repair when the plan fails its checks. The plan card then waits for approval unless `workflow.approve: none`. `--mode` was removed; see [MIGRATION.md](./MIGRATION.md#removed-commands-and-flags). Detailed semantics in [Run guide](./FEATURES.md#the-planning-session).

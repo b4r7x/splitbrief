@@ -1,10 +1,12 @@
-import { mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { makePlanProposal, makeTaskSpec } from '#testing/helpers/factories/plan.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { trustDeclaredRunners } from '#testing/helpers/runner-trust.js';
+import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfigYaml } from '#testing/helpers/config-io.js';
 import {
   evidenceLedgerPath,
@@ -14,6 +16,8 @@ import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { loadState } from '../../../src/core/state/persistence.js';
 import { HeadlessJsonRecordSchema } from '../../../src/engine/events/public-json.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { safeChildEnvironment } from '../../integration/cli/pty/run.js';
+import { withBuiltCliTerminal } from '../helpers/built-cli-terminal.js';
 import { spawnCli } from '../helpers/live-cli-harness.js';
 
 const MANIFEST = 'package.json';
@@ -22,6 +26,8 @@ const AFTER = '{"name":"ci-fixture","version":"1.0.1"}\n';
 const FEATURE = 'Set the package version to 1.0.1';
 const SECRET = '.env.local';
 const SECRET_BEFORE = 'MODE=before\n';
+const TERMINAL_CHOICES =
+  'In the terminal, choose Try again to approve or deny the protected write, or choose End run.';
 const NOTICE =
   'approval.allowed_paths was retired and is ignored. Remove approval.allowed_paths or approval.allowedPaths from your config.';
 const PLAN = makePlanProposal({
@@ -58,16 +64,21 @@ function setupProject(
 const [session] = readdirSync(sessions);
 symlinkSync(join(sessions, 'missing-evidence'), join(sessions, session, 'evidence.json'));`
     : '';
-  createTestGitRepo(projectDir, {
-    [MANIFEST]: BEFORE,
-    [SECRET]: SECRET_BEFORE,
-    'tools/planner.mjs': `import { readdirSync, symlinkSync } from 'node:fs';
+  createTestGitRepo(projectDir, { [MANIFEST]: BEFORE, [SECRET]: SECRET_BEFORE });
+  const planner = join(stateHome, 'planner.mjs');
+  const implementer = join(stateHome, 'implementer.mjs');
+  writeFileSync(
+    planner,
+    `import { readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 for await (const chunk of process.stdin) void chunk;
 ${ledgerFailure}
 console.log(${JSON.stringify(JSON.stringify({ result: PLAN }))});
 `,
-    'tools/implementer.mjs': `import { existsSync, writeFileSync } from 'node:fs';
+  );
+  writeFileSync(
+    implementer,
+    `import { existsSync, writeFileSync } from 'node:fs';
 for await (const chunk of process.stdin) void chunk;
 if (${options.secretFirst === true} && !existsSync(${marker})) {
   writeFileSync(${marker}, '');
@@ -76,19 +87,19 @@ if (${options.secretFirst === true} && !existsSync(${marker})) {
   writeFileSync(${JSON.stringify(MANIFEST)}, ${JSON.stringify(AFTER)});
 }
 `,
-  });
+  );
   writeConfigYaml(projectDir, {
     ...makeConfig({
       planner: {
         kind: 'shell',
         command: 'node',
-        args: ['./tools/planner.mjs'],
+        args: [planner],
         outputFormat: 'text',
       },
       implementer: {
         kind: 'agent',
         command: 'node',
-        args: ['./tools/implementer.mjs'],
+        args: [implementer],
         outputFormat: 'text',
         model: 'fixture',
         contextLength: 200_000,
@@ -118,7 +129,38 @@ if (${options.secretFirst === true} && !existsSync(${marker})) {
     if (sessionId === null) throw new Error('Expected a saved run');
     return { projectDir, sessionId };
   };
-  return { projectDir, cli, runRef };
+  const openRecovery = async (command: string) => {
+    const [executable, ...args] = command.split(' ');
+    expect(executable).toBe('splitbrief');
+    const terminalEnv = safeChildEnvironment(root);
+    await trustDeclaredRunners({
+      projectDir,
+      config: loadConfig(projectDir).config,
+      pathEnv: terminalEnv.PATH ?? '',
+      stateDir: join(root, '.splitbrief', 'trust'),
+    });
+    await withBuiltCliTerminal(
+      {
+        argv: ['dist/cli.js', ...args, '--project', projectDir],
+        env: { ...terminalEnv, XDG_STATE_HOME: stateHome },
+        viewport: { cols: 120, rows: 40 },
+        requirement: 'required',
+      },
+      async (_child, screen, _buffer, until) => {
+        await until(() => expect(screen()).toMatch(/r +Try again/u), { timeout: 15_000 });
+        expect(screen()).toContain('End run');
+      },
+    );
+  };
+  return { projectDir, cli, runRef, openRecovery };
+}
+
+function printedCommand(stderr: string, sessionId: string): string {
+  const match = /^Continue with: (.+)$/mu.exec(stderr);
+  if (!match?.[1]) throw new Error(`Missing continue command in ${stderr}`);
+  expect.soft(match[1]).toBe(`splitbrief continue ${sessionId}`);
+  expect.soft(stderr).toContain(`${match[0]}\n${TERMINAL_CHOICES}\n`);
+  return match[1];
 }
 
 function records(stdout: string) {
@@ -136,12 +178,18 @@ it('CI builds a listed manifest change only with explicit consent', async () => 
     const optedIn = setupProject(root, 'opted-in');
     const denied = await defaults.cli('start', FEATURE);
     expect(denied.exitCode, denied.stderr).toBe(1);
-    expect(records(denied.stdout)).toContainEqual(
+    const hint = printedCommand(denied.stderr, defaults.runRef().sessionId);
+    const output = records(denied.stdout);
+    expect.soft(output).toContainEqual(
       expect.objectContaining({
-        type: 'recovery_required',
-        reason: 'approval-denied',
+        type: 'event',
+        data: expect.objectContaining({ type: 'recovery_prompted', resumeCommand: hint }),
       }),
     );
+    const recovery = output.find((record) => record.type === 'recovery_required');
+    if (!recovery) throw new Error('Missing recovery_required record');
+    expect(recovery).toMatchObject({ reason: 'approval-denied', resumeCommand: hint });
+    await defaults.openRecovery(recovery.resumeCommand);
     expect(loadState(defaults.runRef())?.pendingRecovery).toMatchObject({
       files: [MANIFEST],
       facts: { denialReason: 'APPROVAL_REQUIRED' },
@@ -190,6 +238,7 @@ it('retired allowed paths never waive a protected write', async () => {
     expect(denied.exitCode, denied.stderr).toBe(1);
     expect(denied.stderr).toContain('approval-denied');
     const checkoutRef = checkout.runRef();
+    await checkout.openRecovery(printedCommand(denied.stderr, checkoutRef.sessionId));
     expect(loadState(checkoutRef)).toMatchObject({
       workspace: { kind: 'checkout' },
       pendingRecovery: { files: [MANIFEST], facts: { denialReason: 'APPROVAL_REQUIRED' } },

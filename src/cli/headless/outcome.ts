@@ -7,6 +7,7 @@ import {
   continueRunCommand,
   formatResumeCommand,
   continuesHeadless,
+  needsWriteConfirmation,
   recommendedSwapCandidate,
 } from '../../core/recovery/resume-command.js';
 import { formatSwapCandidateLabel } from '../../core/recovery/swap-candidate-label.js';
@@ -133,12 +134,15 @@ export function emitRecoveryAndFailIfPending({
   } else if (issue.reason === 'review-failed' && cause === 'non-zero-exit') {
     diagnostic = issue.details[0];
   }
+  const approvalChoices = needsWriteConfirmation(issue)
+    ? `\nIn the terminal, choose ${recoveryActionLabel(issue.recommendedAction, issue)} to approve or deny the protected write, or choose ${recoveryActionLabel('end-run')}.`
+    : '';
   // Accept as is also runs with no panel, so a halt that offers it names that command too.
   const accept = issue.availableActions.includes('accept-as-is')
     ? `\n${recoveryActionLabel('accept-as-is', issue)}: ${continueRunCommand(reference)} --action accept-as-is [--plain|--json]`
     : '';
   throw cliError(
-    `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}${toolLines}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${accept}`,
+    `${recoveryHaltLabel(haltOf(issue.reason))} (${issue.reason}): ${issue.message}${reset === undefined ? '' : ` (${reset})`}${diagnostic === undefined ? '' : `\n${diagnostic}`}${question === undefined ? '' : `\nQuestion: ${question}`}${cannot === undefined || cannotBy === undefined ? '' : `\n${cannotDetail(cannotBy, cannot)}`}\nRecommended: ${issue.recommendedAction}${toolLines}\nContinue with: ${resumeCommand}${continuesHeadless(issue) ? ' [--plain|--json]' : ''}${approvalChoices}${accept}`,
     1,
   );
 }

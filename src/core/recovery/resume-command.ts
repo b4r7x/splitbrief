@@ -25,6 +25,7 @@ export function formatResumeCommand(
 ): string {
   const flag = continueAction(issue);
   if (flag === undefined) {
+    if (needsWriteConfirmation(issue)) return continueRunCommand(sessionId);
     const label = recoveryActionLabel(issue.recommendedAction, { ...issue, reviewNone });
     return `${continueRunCommand(sessionId)}, then choose ${label} in the recovery panel`;
   }
@@ -55,9 +56,18 @@ export function recommendedSwapCandidate(issue: RecoveryIssue): SeatSwapOfferCan
     : undefined;
 }
 
+export function needsWriteConfirmation(issue: RecoveryIssue): boolean {
+  return (
+    issue.reason === 'approval-denied' &&
+    issue.recommendedAction === 'retry-same-worker' &&
+    issue.facts?.denialReason === 'APPROVAL_REQUIRED'
+  );
+}
+
 function continueAction(issue: RecoveryIssue): string | undefined {
   // Only the recovery panel takes the answer to a seat's question; a bare retry asks it again.
-  if (recoveryFactString(issue.facts, 'question') !== undefined) return undefined;
+  if (needsWriteConfirmation(issue) || recoveryFactString(issue.facts, 'question') !== undefined)
+    return undefined;
   switch (issue.recommendedAction) {
     case 'skip-current-task':
       return 'skip';
