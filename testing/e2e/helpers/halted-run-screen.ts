@@ -1,5 +1,6 @@
+import { once } from 'node:events';
 import { createElement } from 'react';
-import { expect, type Mock, onTestFinished, vi } from 'vitest';
+import { type Mock, onTestFinished, vi } from 'vitest';
 import { App, type AppProps } from '../../../src/app/root.js';
 import { canonicalizeProjectDir } from '../../../src/cli/setup.js';
 import { createDraftDocument } from '../../../src/core/composer/document.js';
@@ -152,7 +153,9 @@ export async function openHaltedRun(
     options.viewport,
   );
   try {
-    await vi.waitFor(() => expect(stripAnsiStyles(screen.lastFrame())).toContain(options.heading));
+    while (!stripAnsiStyles(screen.lastFrame()).includes(options.heading)) {
+      await once(screen.stdout, 'frame');
+    }
   } catch (err) {
     screen.unmount();
     throw err;

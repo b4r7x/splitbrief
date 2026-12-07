@@ -77,6 +77,7 @@ function makeCaptureStdout(viewport: RenderViewport) {
     write: (frame: string): boolean => {
       frames.push(frame);
       last = frame;
+      stream.emit('frame', frame);
       return true;
     },
   });
