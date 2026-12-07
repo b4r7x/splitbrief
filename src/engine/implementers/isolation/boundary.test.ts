@@ -484,7 +484,7 @@ describe('isolation boundary around a linked node_modules', () => {
         '{ npm install zod; }',
       ]) {
         expect(breachOf(boundary, 'Bash', { command }), command).toContain(
-          'ran a package-manager command with Bash',
+          'ran npm install with Bash',
         );
       }
       for (const command of [
@@ -640,29 +640,29 @@ describe('isolation boundary around a linked node_modules', () => {
 
   it('halts the package-manager verbs the implementer prompt forbids, and names the way through', async () => {
     await withLinkedWorktree((boundary) => {
-      expect(breachOf(boundary, 'Bash', { command: 'npm install lodash' })).toBe(
-        "ran a package-manager command with Bash: npm install lodash — a package-manager install, ci, add, remove or update writes to the project's shared node_modules; change the dependencies in the project yourself, then retry",
+      expect(breachOf(boundary, 'Bash', { command: 'npm install --package-lock-only' })).toBe(
+        'ran npm install with Bash. Retry the brief without that command. BUILD cannot install, remove or update packages.',
       );
-      for (const command of [
-        'npm i',
-        'npm ci',
-        'npm uninstall lodash',
-        'npm un lodash',
-        'npm update',
-        'npm up lodash',
-        'pnpm install',
-        'pnpm add -D vitest',
-        'pnpm remove lodash',
-        'pnpm upgrade',
-        'yarn',
-        'yarn add zod',
-        'yarn remove zod',
-        'bun install',
-        'bun add zod',
-        'bun rm zod',
-      ]) {
+      for (const [command, operation] of [
+        ['npm i', 'npm i'],
+        ['npm ci', 'npm ci'],
+        ['npm uninstall lodash', 'npm uninstall'],
+        ['npm un lodash', 'npm un'],
+        ['npm update', 'npm update'],
+        ['npm up lodash', 'npm up'],
+        ['pnpm install', 'pnpm install'],
+        ['pnpm add -D vitest', 'pnpm add'],
+        ['pnpm remove lodash', 'pnpm remove'],
+        ['pnpm upgrade', 'pnpm upgrade'],
+        ['yarn', 'yarn install'],
+        ['yarn add zod', 'yarn add'],
+        ['yarn remove zod', 'yarn remove'],
+        ['bun install', 'bun install'],
+        ['bun add zod', 'bun add'],
+        ['bun rm zod', 'bun rm'],
+      ] as const) {
         expect(breachOf(boundary, 'Bash', { command }), command).toContain(
-          'ran a package-manager command',
+          `ran ${operation} with Bash.`,
         );
       }
     });
@@ -794,7 +794,7 @@ describe('isolation boundary around a linked node_modules', () => {
       const { guard, reads } = loggingGuard(boundary);
       expect(guard({ name: 'Bash', input: { command: 'npm install lodash' } })).toMatchObject({
         code: 'implementer-left-isolation',
-        message: expect.stringContaining('ran a package-manager command with Bash'),
+        message: expect.stringContaining('ran npm install with Bash'),
       });
       expect(reads).toEqual([]);
     });
@@ -834,7 +834,7 @@ describe('isolation boundary in the checkout itself (workflow.isolation: none)',
       const { guard, reads } = loggingGuard(boundary);
       expect(guard({ name: 'Bash', input: { command: 'npm install zod' } })).toMatchObject({
         code: 'implementer-left-isolation',
-        message: expect.stringContaining('ran a package-manager command with Bash'),
+        message: expect.stringContaining('ran npm install with Bash'),
       });
       expect(guard({ name: 'Bash', input: { command: 'touch /home/probe/x' } })).toEqual({
         code: 'implementer-left-isolation',

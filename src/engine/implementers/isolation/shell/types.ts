@@ -13,8 +13,8 @@ export type PathReference = Readonly<{
   access: PathAccess;
   followsLink: boolean;
   mentioned?: boolean | undefined;
-  /** The write a package-manager install, ci, add, remove or update makes to `node_modules`. */
-  changesPackages?: boolean | undefined;
+  /** The manager and subcommand that target `node_modules`. */
+  packageOperation?: string | undefined;
 }>;
 
 /** What `~`, `$HOME`, `$TMPDIR` and a relative path mean for the process that runs the command. */
@@ -32,7 +32,7 @@ export type ShellContext = {
   /** A word that may or may not be a path: an unknown command's operand. */
   mention: (word: string) => void;
   /** A package-manager install, ci, add, remove or update run from `dir`. */
-  changesPackages: (dir: string) => void;
+  changesPackages: (dir: string, operation: string) => void;
   /** Another command line's words, run from here: `xargs rm`, `find -exec`, `sudo cat`. */
   words: (argv: readonly string[]) => void;
   /** A script this one hands to another shell: `bash -c`, `npx -c`. */

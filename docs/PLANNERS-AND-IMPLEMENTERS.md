@@ -329,7 +329,7 @@ The brief gate runs in the run workspace. With `review: end`, each task runs its
 | Check ownership -- SPLITBRIEF runs the checks after the hand-back and its verdict is the authority; the implementer runs no test, typecheck, lint or other check command, not even the tests it writes | n/a | yes |
 | Reporting format -- what to say about what it changed, including `Also changed (not suggested): <file> — <reason>` | n/a -- the file *is* the answer | yes |
 
-The last four rows are what makes `direct` reviewable. An agent that writes files on its own can wander, keep working past the task, or finish silently; the preamble is where those are bounded. The workspace, git and dependency rows are hygiene, not a boundary: the isolation worktree shares refs, stash, hooks and config with the user's repository, its `node_modules` is a symlink into the real checkout so an install writes outside isolation, and a tool that ignores its cwd is not stopped by a prompt (ADR-4).
+The last four rows are what makes `direct` reviewable. An agent that writes files on its own can wander, keep working past the task, or finish silently; the preamble is where those are bounded. The workspace, git and dependency rows are hygiene, not a boundary: the isolation worktree shares refs, stash, hooks and config with the user's repository, its `node_modules` is a symlink into the real checkout so an install can write outside isolation, and a tool that ignores its cwd is not stopped by a prompt (ADR-4).
 
 ---
 

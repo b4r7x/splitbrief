@@ -60,7 +60,9 @@ export async function callOutcome(seat: CallSeat, call: ReturnedCall): Promise<I
       callResult.status !== 'completed' &&
       callResult.error.code === 'implementer-left-isolation'
     ) {
-      const error = `${callResult.error.message}; ran while your checkout changed: ${changes}`;
+      const message = callResult.error.message;
+      const stop = /[.!?…]$/u.test(message) ? '' : '.';
+      const error = `${message}${stop} Your checkout changed during the call (${changes}).`;
       seat.failTask(opts, error);
       return {
         success: false,

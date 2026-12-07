@@ -83,7 +83,9 @@ export function packageManager(manager: 'npm' | 'pnpm' | 'yarn' | 'bun'): Handle
     // A bare `yarn` installs; a global install writes to the tool's own prefix, which this
     // reading cannot name.
     const changes = subcommand === undefined ? manager === 'yarn' : PACKAGE_CHANGES.has(subcommand);
-    if (changes && !hasFlag(parsed, 'g', 'global')) ctx.changesPackages(target);
+    if (changes && !hasFlag(parsed, 'g', 'global')) {
+      ctx.changesPackages(target, `${manager} ${subcommand ?? 'install'}`);
+    }
     for (const operand of operands) ctx.mention(operand);
   };
 }

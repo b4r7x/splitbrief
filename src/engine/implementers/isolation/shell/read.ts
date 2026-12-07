@@ -92,10 +92,10 @@ function analyzeWords(
         out.push({ path, access: 'read', followsLink: true, mentioned: true });
       }
     },
-    changesPackages: (dir) => {
+    changesPackages: (dir, packageOperation) => {
       const path = resolveWord(`${dir}${sep}node_modules`, scope, state.cwd);
       if (path !== null) {
-        out.push({ path, access: 'write', followsLink: true, changesPackages: true });
+        out.push({ path, access: 'write', followsLink: true, packageOperation });
       }
     },
     words: (argv) => {

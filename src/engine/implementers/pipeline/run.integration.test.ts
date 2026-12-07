@@ -1178,7 +1178,7 @@ describe('createImplementerBase — isolation audit', () => {
 
     expect(result.outcome).toBe('implementer-left-isolation');
     expect(result.error).toBe(
-      `ran git in ${projectDir} (your checkout) with Bash: git -C ${projectDir} branch escaped; ran while your checkout changed: branch escaped`,
+      `ran git in ${projectDir} (your checkout) with Bash: git -C ${projectDir} branch escaped. Your checkout changed during the call (branch escaped).`,
     );
   });
 

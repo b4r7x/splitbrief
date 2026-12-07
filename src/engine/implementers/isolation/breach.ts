@@ -15,8 +15,7 @@ export type IsolationBreach = Readonly<{
   access: PathAccess;
   /** The closed place the path lies in: the checkout the run promotes into, its dependencies, or neither. */
   where: 'checkout' | 'dependencies' | 'outside';
-  /** A package-manager install, ci, add, remove or update, which the halt copy names a way through for. */
-  changesPackages: boolean;
+  packageOperation: string | undefined;
   excerpt: string;
 }>;
 
@@ -129,7 +128,7 @@ function inspect(boundary: IsolationBoundary, toolUse: ToolUse, cwd: string): In
       path: spellPath(boundary, reference.path, canonical),
       access: reference.access,
       where: breachWhere(boundary, canonical),
-      changesPackages: reference.changesPackages === true,
+      packageOperation: reference.packageOperation,
       excerpt: inputLine === tildeHomes(boundary, reference.path) ? '' : excerptOf(inputLine),
     });
   }
@@ -149,17 +148,13 @@ const WHERE_NOTES: Readonly<Record<IsolationBreach['where'], string>> = {
   outside: ' (outside the workspace)',
 };
 
-/** The way through a package-manager halt, in the words of the implementer prompt's own rule. */
-const PACKAGE_CHANGE_WAY_THROUGH =
-  "a package-manager install, ci, add, remove or update writes to the project's shared node_modules; change the dependencies in the project yourself, then retry";
-
 /**
  * `searched ~ (outside the workspace) with run_command: find ~ -name x` — the
  * evidence the halt carries, worded to follow the name of the tool that did it.
  */
 export function formatIsolationBreach(breach: IsolationBreach): string {
-  if (breach.changesPackages) {
-    return `ran a package-manager command with ${breach.tool}: ${breach.excerpt} — ${PACKAGE_CHANGE_WAY_THROUGH}`;
+  if (breach.packageOperation !== undefined) {
+    return `ran ${breach.packageOperation} with ${breach.tool}. Retry the brief without that command. BUILD cannot install, remove or update packages.`;
   }
   const head = `${ACCESS_VERBS[breach.access]} ${breach.path}${WHERE_NOTES[breach.where]} with ${breach.tool}`;
   return breach.excerpt === '' ? head : `${head}: ${breach.excerpt}`;
