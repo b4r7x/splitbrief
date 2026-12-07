@@ -48,8 +48,7 @@ describe('live run Apply', () => {
         rowId: 'publish-smoke',
         root: join(projectDir, '.test-artifacts'),
       });
-      if (artifacts.summary === null) throw new Error('missing copied summary');
-      expect(JSON.parse(readFileSync(artifacts.summary, 'utf-8'))).toMatchObject({
+      expect(JSON.parse(readFileSync(join(artifacts, 'summary.json'), 'utf-8'))).toMatchObject({
         status: 'complete',
         apply: 'applied',
       });

@@ -28,7 +28,7 @@ evals/results/*
 # Audit scratch
 .nuke/
 
-# Private release records (the live-matrix manifest of each release)
+# Private records of supervised release checks
 .release-records/
 
 # Non-reference working artifacts (audits, dated specs, superpowers runs)

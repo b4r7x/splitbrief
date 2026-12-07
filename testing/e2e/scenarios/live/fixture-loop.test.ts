@@ -1,20 +1,14 @@
 import { rmSync } from 'node:fs';
 import { basename } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { runFixtureRow } from '../../helpers/live-cli-harness.js';
-import {
-  appendLiveManifestRow,
-  beginLiveManifest,
-  copyLiveArtifacts,
-  gateLiveMatrixRow,
-} from '../../helpers/live-harness.js';
+import { copyLiveArtifacts, requireLiveTools } from '../../helpers/live-harness.js';
 import {
   assertFixtureQuality,
   assertPlainStdout,
   assertSessionDir,
   assertWorkingTree,
 } from '../../helpers/run-dir-assertions.js';
-import { FIXTURE_ROWS, resolveFixtureRowSeats } from '../../live/fixture-rows.js';
 
 const fixtureLiveOn =
   process.env.SPLITBRIEF_REAL_CLI_E2E === '1' && process.env.SPLITBRIEF_LIVE_FIXTURE === '1';
@@ -23,72 +17,46 @@ if (!fixtureLiveOn) {
   console.log('skipped: SPLITBRIEF_REAL_CLI_E2E=1 and SPLITBRIEF_LIVE_FIXTURE=1 are not both set');
 }
 
+const crew = {
+  plan: { tool: 'claude-code', model: 'opus' },
+  build: { tool: 'command-code', model: 'deepseek/deepseek-v4.1-flash-fast' },
+  review: { tool: 'codex', model: 'gpt-6.2-sol' },
+};
+const timeoutMs = 900_000;
+
 describe('live fixture loop', () => {
-  if (fixtureLiveOn) {
-    beforeAll(() => {
-      beginLiveManifest();
-    });
-  }
-
-  for (const row of FIXTURE_ROWS) {
-    itFixture(
-      `fixture row ${row.id}: plan ${row.plan}, build ${row.build}, review ${row.review}`,
-      async (ctx) => {
-        const seats = resolveFixtureRowSeats(row);
-        const startedAt = Date.now();
-        const manifestBase = {
-          id: row.id,
-          plan: seats.plan,
-          build: seats.build,
-          review: seats.review,
-        };
-        const gate = await gateLiveMatrixRow([row.plan, row.build, row.review], ctx.signal);
-        if (gate.kind === 'skip') {
-          appendLiveManifestRow({
-            ...manifestBase,
-            outcome: 'skip',
-            reason: gate.reason,
-            durationMs: Date.now() - startedAt,
-          });
-          return ctx.skip(gate.reason);
-        }
-
-        const run = await runFixtureRow(row);
+  itFixture(
+    'adds and tests the health endpoint through the plain CLI',
+    async (ctx) => {
+      await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+      const run = await runFixtureRow({
+        crew,
+        feature:
+          'Add a GET /api/health endpoint that returns { status: "ok", uptime: process.uptime() } and a node:test case for it in test/server.test.mjs',
+        timeoutMs,
+      });
+      try {
+        expect(run.exitCode).toBe(0);
+        expect(run.stderr).not.toMatch(/Run readiness blocked|BLOCKED:/);
+        const completed = assertPlainStdout(run.stdout);
+        const tasks = assertSessionDir(run.sessionDir, {
+          expectedBriefs: { min: 1, max: 3 },
+          completed,
+        });
+        await assertFixtureQuality(run.projectDir);
+        assertWorkingTree(run.projectDir, tasks);
+      } finally {
         try {
-          expect(run.exitCode).toBe(0);
-          expect(run.stderr).not.toMatch(/Run readiness blocked|BLOCKED:/);
-          const completed = assertPlainStdout(run.stdout);
-          const facts = assertSessionDir(run.sessionDir, {
-            expectedBriefs: row.expectedBriefs,
-            completed,
+          copyLiveArtifacts({
+            projectDir: run.projectDir,
+            sessionId: basename(run.sessionDir),
+            rowId: 'fixture-claude-cmd-codex',
           });
-          await assertFixtureQuality(run.projectDir);
-          assertWorkingTree(run.projectDir, facts.tasks);
-          appendLiveManifestRow({
-            ...manifestBase,
-            outcome: 'pass',
-            durationMs: run.durationMs,
-            calls: facts.calls,
-            briefs: facts.perBrief,
-            artifacts: copyLiveArtifacts({
-              projectDir: run.projectDir,
-              sessionId: basename(run.sessionDir),
-              rowId: row.id,
-            }),
-          });
-        } catch (error) {
-          appendLiveManifestRow({
-            ...manifestBase,
-            outcome: 'fail',
-            reason: error instanceof Error ? error.message : String(error),
-            durationMs: run.durationMs,
-          });
-          throw error;
         } finally {
           rmSync(run.tmpDir, { recursive: true, force: true });
         }
-      },
-      row.timeoutMs,
-    );
-  }
+      }
+    },
+    timeoutMs,
+  );
 });

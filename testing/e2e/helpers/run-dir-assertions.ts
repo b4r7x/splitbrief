@@ -32,15 +32,7 @@ export const PLAIN_LINE = new RegExp(
 
 const DONE_LINE = /^done: (\d+) tasks$/;
 
-export type BriefTiming = Readonly<{ id: string; durationMs: number }>;
-
-export type RunnerCallCounts = Readonly<{ planner: number; implementer: number; review: number }>;
-
-export type SessionDirFacts = Readonly<{
-  calls: RunnerCallCounts;
-  perBrief: readonly BriefTiming[];
-  tasks: readonly Task[];
-}>;
+type RunnerCallCounts = Readonly<{ planner: number; implementer: number; review: number }>;
 
 /** Returns the `done:` count so the caller can hold it against the run's own records. */
 export function assertPlainStdout(stdout: string): number {
@@ -67,7 +59,7 @@ export function assertSessionDir(
     expectedBriefs: Readonly<{ min: number; max: number }>;
     completed: number;
   },
-): SessionDirFacts {
+): readonly Task[] {
   const { tasks } = WorkflowStateSchema.parse(readJson(sessionDir, STATE_FILE));
   expect(tasks.length).toBeGreaterThanOrEqual(opts.expectedBriefs.min);
   expect(tasks.length).toBeLessThanOrEqual(opts.expectedBriefs.max);
@@ -103,7 +95,7 @@ export function assertSessionDir(
   expect(events.filter(wroteNothing)).toHaveLength(0);
   expect(events.filter((entry) => entry.type === 'runner_call_error')).toHaveLength(0);
 
-  return { calls, perBrief: briefTimings(events), tasks };
+  return tasks;
 }
 
 export function assertFixtureQuality(projectDir: string): Promise<void> {
@@ -168,16 +160,6 @@ export function countRunnerCalls(events: readonly SessionLogEventEntry[]): Runne
 
 function wroteNothing(entry: SessionLogEventEntry): boolean {
   return entry.type === 'warning' && eventField(entry.data, 'code') === 'implementer_wrote_nothing';
-}
-
-function briefTimings(events: readonly SessionLogEventEntry[]): readonly BriefTiming[] {
-  const timings: BriefTiming[] = [];
-  for (const entry of events) {
-    if (entry.type !== 'task_completed' || entry.taskId === undefined) continue;
-    const duration = eventField(entry.data, 'duration');
-    if (typeof duration === 'number') timings.push({ id: entry.taskId, durationMs: duration });
-  }
-  return timings;
 }
 
 function porcelainPath(line: string): string {

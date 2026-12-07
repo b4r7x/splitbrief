@@ -15,9 +15,8 @@ import type { Implementer, ImplementerOptions } from '../../../src/engine/implem
 import { startTimeMatches } from '../../../src/lib/process/liveness.js';
 import { readProcessStartTimeMs } from '../../../src/lib/process/start-time.js';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
-import { resolveReleaseMatrixSeat } from '../live/matrix.js';
 import { seedLiveProject, spawnCli } from './live-cli-harness.js';
-import { copyLiveArtifacts, type LiveCrew, type LiveSeat, liveModelPin } from './live-harness.js';
+import { copyLiveArtifacts, type LiveCrew, type LiveSeat } from './live-harness.js';
 
 /** The crew the owner runs: Claude plans and reviews, OpenCode builds. */
 const DEFAULT_CREW: LiveCrew = {
@@ -38,14 +37,11 @@ export function livePathsEnabled(): boolean {
 
 function resolveSeat(toolEnv: string, fallback: LiveSeat): LiveSeat {
   const tool = process.env[toolEnv] ?? fallback.tool;
-  if (tool !== fallback.tool) return resolveReleaseMatrixSeat(tool);
-  return { tool, model: liveModelPin({ tool, fallback: fallback.model }) };
+  const model =
+    process.env[`${toolEnv}_MODEL`] ?? (tool === fallback.tool ? fallback.model : undefined);
+  return { tool, model };
 }
 
-/**
- * A seat's tool comes from `SPLITBRIEF_REAL_CLI_PLANNER`, `_IMPLEMENTER` or `_REVIEWER`, and its
- * model from the tool's `SPLITBRIEF_REAL_CLI_<TOOL>_MODEL` pin, under the live cost ceiling.
- */
 export function resolveLivePathsCrew(): LiveCrew {
   return {
     plan: resolveSeat('SPLITBRIEF_REAL_CLI_PLANNER', DEFAULT_CREW.plan),

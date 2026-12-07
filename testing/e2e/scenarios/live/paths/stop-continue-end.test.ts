@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { PLAN_JSON_FILE } from '../../../../../src/core/paths.js';
 import { deriveRunStatus } from '../../../../../src/core/sessions/run/status.js';
 import { loadState } from '../../../../../src/core/state/persistence.js';
-import { gateLiveMatrixRow } from '../../../helpers/live-harness.js';
+import { requireLiveTools } from '../../../helpers/live-harness.js';
 import {
   buildCallState,
   createLivePathsProject,
@@ -43,11 +43,8 @@ afterEach(async (ctx) => {
 describe('live paths: stop, continue, end', { timeout: 3 * LIVE_PATHS_TIMEOUT_MS }, () => {
   itLive('a run stopped during BUILD continues at its brief and applies', async (ctx) => {
     const crew = resolveLivePathsCrew();
-    const gate = await gateLiveMatrixRow(
-      [crew.plan.tool, crew.build.tool, crew.review.tool],
-      ctx.signal,
-    );
-    if (gate.kind === 'skip') return ctx.skip(gate.reason);
+    await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
     project = createLivePathsProject({ id: 'stop-continue', fixture: SLUGIFY_FIXTURE, crew });
     const { projectDir } = project;
 
@@ -99,11 +96,8 @@ describe('live paths: stop, continue, end', { timeout: 3 * LIVE_PATHS_TIMEOUT_MS
     'a run stopped after BUILD wrote its file ends headless and keeps run.patch',
     async (ctx) => {
       const crew = resolveLivePathsCrew();
-      const gate = await gateLiveMatrixRow(
-        [crew.plan.tool, crew.build.tool, crew.review.tool],
-        ctx.signal,
-      );
-      if (gate.kind === 'skip') return ctx.skip(gate.reason);
+      await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
       project = createLivePathsProject({ id: 'end-run', fixture: SLUGIFY_FIXTURE, crew });
       const { projectDir } = project;
       const checkoutSource = readFileSync(join(projectDir, FEATURE_FILE), 'utf-8');

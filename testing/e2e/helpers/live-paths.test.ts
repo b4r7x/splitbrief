@@ -25,9 +25,9 @@ describe('live paths crew', () => {
       'SPLITBRIEF_REAL_CLI_PLANNER',
       'SPLITBRIEF_REAL_CLI_IMPLEMENTER',
       'SPLITBRIEF_REAL_CLI_REVIEWER',
-      'SPLITBRIEF_REAL_CLI_CLAUDE_CODE_MODEL',
-      'SPLITBRIEF_REAL_CLI_OPENCODE_MODEL',
-      'SPLITBRIEF_REAL_CLI_CODEX_MODEL',
+      'SPLITBRIEF_REAL_CLI_PLANNER_MODEL',
+      'SPLITBRIEF_REAL_CLI_IMPLEMENTER_MODEL',
+      'SPLITBRIEF_REAL_CLI_REVIEWER_MODEL',
     ]) {
       vi.stubEnv(name, undefined);
     }
@@ -41,15 +41,13 @@ describe('live paths crew', () => {
     });
   });
 
-  it('takes a seat tool from its env, with that tool pin and the cost ceiling', () => {
+  it('uses the selected role model without changing the other seats', () => {
     vi.stubEnv('SPLITBRIEF_REAL_CLI_REVIEWER', 'codex');
-    vi.stubEnv('SPLITBRIEF_REAL_CLI_CODEX_MODEL', 'gpt-5.6-luna');
-    vi.stubEnv('SPLITBRIEF_REAL_CLI_OPENCODE_MODEL', 'opencode-go/deepseek-v4-flash');
-    const crew = resolveLivePathsCrew();
-    expect(crew.review).toEqual({ tool: 'codex', model: 'gpt-5.6-luna' });
-    expect(crew.build).toEqual({ tool: 'opencode', model: 'opencode-go/deepseek-v4-flash' });
-    vi.stubEnv('SPLITBRIEF_REAL_CLI_CLAUDE_CODE_MODEL', 'opus');
-    expect(() => resolveLivePathsCrew()).toThrow(/cost ceiling/);
+    vi.stubEnv('SPLITBRIEF_REAL_CLI_REVIEWER_MODEL', 'gpt-6.2-sol');
+    expect(resolveLivePathsCrew().review).toEqual({ tool: 'codex', model: 'gpt-6.2-sol' });
+    expect(resolveLivePathsCrew().plan).toEqual({ tool: 'claude-code', model: 'sonnet' });
+    vi.stubEnv('SPLITBRIEF_REAL_CLI_REVIEWER_MODEL', undefined);
+    expect(resolveLivePathsCrew().review).toEqual({ tool: 'codex', model: undefined });
   });
 });
 

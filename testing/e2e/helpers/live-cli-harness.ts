@@ -11,7 +11,6 @@ import { reapOrphanRunners } from '../../../src/engine/orchestrator/run/orphan-r
 import { makeConfig } from '#testing/helpers/factories/config.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import { catalogTool, type LiveCrew } from './live-harness.js';
-import { type FixtureRow, resolveFixtureRowSeats } from '../live/fixture-rows.js';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..');
 
@@ -23,11 +22,14 @@ export type FixtureRunResult = Readonly<{
   stderr: string;
   projectDir: string;
   sessionDir: string;
-  durationMs: number;
   tmpDir: string;
 }>;
 
-export async function runFixtureRow(row: FixtureRow): Promise<FixtureRunResult> {
+export async function runFixtureRow(opts: {
+  crew: LiveCrew;
+  feature: string;
+  timeoutMs: number;
+}): Promise<FixtureRunResult> {
   if (process.env.SPLITBRIEF_REAL_CLI_E2E !== '1') {
     throw new Error('Live fixture row invoked without SPLITBRIEF_REAL_CLI_E2E=1.');
   }
@@ -36,10 +38,9 @@ export async function runFixtureRow(row: FixtureRow): Promise<FixtureRunResult> 
     tmpDir,
     projectDir,
     files: collectRepoFiles(projectDir),
-    crew: resolveFixtureRowSeats(row),
+    crew: opts.crew,
   });
 
-  const startedAt = Date.now();
   const outcome = await spawnCli({
     args: [
       '--import',
@@ -50,10 +51,10 @@ export async function runFixtureRow(row: FixtureRow): Promise<FixtureRunResult> 
       '--allow-unverified-auth',
       '--project',
       projectDir,
-      row.feature,
+      opts.feature,
     ],
     stateHome,
-    timeoutMs: row.timeoutMs,
+    timeoutMs: opts.timeoutMs,
     reapProjectDir: projectDir,
   });
 
@@ -61,7 +62,6 @@ export async function runFixtureRow(row: FixtureRow): Promise<FixtureRunResult> 
     ...outcome,
     projectDir,
     sessionDir: resolveSessionDir(projectDir),
-    durationMs: Date.now() - startedAt,
     tmpDir,
   };
 }

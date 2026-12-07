@@ -1,47 +1,21 @@
 # Releasing
 
-The release matrix runs tasks through real installed CLIs. The row table lives in `testing/e2e/live/matrix.ts`: 12 available rows, eight same-tool canaries and four cross-vendor pairs across `one-file`, `two-files` and `question-round`. The release gate uses the tools defined below. The shared machinery is `testing/e2e/helpers/live-harness.ts`; see [TESTING.md](./TESTING.md) § "Live CLI e2e tier". A row's proof is the manifest.
-
-## Running the release matrix
-
-```bash
-SPLITBRIEF_RELEASE_LIVE=1 \
-SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code \
-npm run test:e2e:release
-```
-
-The matrix makes real CLI calls and spends real tokens. The npm script sets `SPLITBRIEF_REAL_CLI_E2E=1` itself. Without `SPLITBRIEF_RELEASE_LIVE=1` the command prints `skipped: SPLITBRIEF_RELEASE_LIVE not set` and exits 0, so it is safe in any environment. Rows run sequentially. Each row aborts 10 s before Vitest's timeout and awaits settlement before the next row starts.
-
-## Environment variables
-
-| Variable | Meaning |
-|---|---|
-| `SPLITBRIEF_RELEASE_LIVE` | Set to `1` to run the matrix. Unset, every row is skipped. |
-| `SPLITBRIEF_REAL_CLI_E2E` | The live master switch. `test:e2e:release` sets it; you rarely need to. |
-| `SPLITBRIEF_LIVE_SKIP` | Comma-separated CLI tool ids whose rows SKIP, ready or not, with reason `listed in SPLITBRIEF_LIVE_SKIP`. Any unlisted not-ready tool FAILS its row. |
-| `SPLITBRIEF_REAL_CLI_<TOOL>_MODEL` | Per-tool model-pin override, e.g. `SPLITBRIEF_REAL_CLI_CODEX_MODEL`. Pins above the cost ceiling (`opus`, `fable`, `sol`) are refused. |
-
-Default pins include `opencode` → `opencode-go/deepseek-v4.1-flash`, `command-code` → `deepseek/deepseek-v4.1-flash-fast` and `antigravity` → `gemini-4-neon-low`. No runtime model discovery is needed.
-
-## The manifest
-
-`.test-artifacts/live/manifest.json` records one row object per matrix row in execution order: the resolved `plan`/`build`/`review` seats (tool + model pin), the outcome (`pass` | `fail` | `skip`) with a reason for every fail/skip, task totals, the duration, and the per-row artifact paths. Each row's `summary.json` and `session.jsonl` are copied to `.test-artifacts/live/<row-id>/`, so a failed run leaves its evidence behind. A run that dies mid-matrix leaves a partial manifest — that is the evidence trail, not a bug.
-
 ## The release rule
 
-A release is cut only from a run whose manifest is kept as the private release record.
+Before publishing, check the exact commit that carries the release version and changelog. Use the same packed tarball for the install smoke and the supervised live runs.
 
-The live gate is the publish smoke plus the matrix rows for `claude-code`, `codex`, `opencode`, `antigravity` and `command-code`. Run the matrix with `SPLITBRIEF_LIVE_SKIP=cursor,copilot,kilo-code`. A failure or skip in a required row blocks the release. Re-run the gate before any tag. The gate covers the tools that the maintainer holds subscriptions for; a full matrix over every tool is not required.
+1. Extract a clean archive of the candidate commit into an empty directory with `git archive <commit> | tar -x -C <directory>`. In that directory, run `npm ci` and `npm run release-check`.
+2. Run `npm pack`. On macOS with Node 22, run `npm run release:smoke -- <tarball>` against that file. Run `npm run test:e2e:publish` in the candidate directory with the signed-in Claude CLI.
+3. Install the same tarball in a fresh prefix with `npm install --prefix <prefix> <absolute-tarball-path>`. Use `<prefix>/node_modules/.bin/splitbrief` for every supervised run.
+4. Choose a few runs with the crew the release ships with. Use strong PLAN and REVIEW models and the BUILD seats that users run. Use fresh copies of the eval fixtures in `evals/fixtures/` and one small dogfood task in a separate SPLITBRIEF checkout. Cover both the TUI and headless CLI. Use the `splitbrief-babysit` skill to supervise each run and capture what the user sees.
+5. Record each confirmed finding under [Reporting findings in CLAUDE.md](../CLAUDE.md#reporting-findings-binding). Include the raw evidence, the cause at a source line, who hits it and its kind, and what the user sees. Give each PRODUCT finding a class.
+6. The gate passes when the commands pass, no run fails because of SPLITBRIEF, no PRODUCT class 1 remains open, and the owner has decided every class 2 finding. After a fix, check the new candidate.
 
-The manifest is a private release record, never a public one. Copy `.test-artifacts/live/manifest.json` to `.release-records/<x>/manifest.json`; `.release-records/` is ignored by git. The manifest names each skipped tool with its reason, so the changelog does not. Do not attach the manifest to the GitHub release and do not quote it in the changelog.
-
-The changelog release entry and the GitHub release notes describe what changed for users, and nothing else. They never list skipped or unverified tools, test results, review verdicts, internal process, agent or model names used to build SPLITBRIEF, or private paths. The rule is in [CONTRIBUTING.md](../CONTRIBUTING.md#user-facing-text), and invariant gate 59 checks its markers.
-
-The live fixture row (`npm run test:e2e:live:fixture`, [TESTING.md](./TESTING.md) § "Fixture loop row") is outside that rule for now: it writes into the same manifest, but it becomes a release gate only after two recorded manifests show it green on a real toolbox. Until then it is drift evidence — a red fixture row is investigated, not a blocker.
+Keep the run list, scenarios and findings in the private release record at `.release-records/<x>/`. Identify the candidate commit and tarball in the record. The changelog and GitHub release notes describe changes users see. Keep the release record out of both. [Contributor text rules](../CONTRIBUTING.md#user-facing-text)
 
 ## Pre-publish smoke
 
-`npm run test:e2e:publish` runs one row with the shipped crew pinned in code (`testing/e2e/scenarios/live/publish-smoke.test.ts`, [TESTING.md](./TESTING.md) § "Publish smoke"): `claude-code` · `opus` plans and reviews, `claude-code` · `sonnet` builds, on the `one-file` tier task, real calls. It passes only when the implementer's file validates, `summary.json` is `complete` and `review.md` carries a passing verdict, and it writes its manifest and artifacts to `.test-artifacts/live/publish-smoke-claude-code/`. Run it before every publish; it is cheaper than the matrix and proves the three seats on the current code, but it does not replace the matrix for a tagged release.
+`npm run test:e2e:publish` runs one workflow with Claude Opus for planning and review and Claude Sonnet for implementation. It validates one file, applies the change, checks the file in the checkout, and checks the completed session and its review verdict. It saves the available run files under `.test-artifacts/live/publish-smoke-claude-code/`. [Live CLI tests](./TESTING.md#publish-smoke)
 
 ## npm release
 
@@ -72,26 +46,26 @@ The README entry uses `./README.md` to avoid packing the developer index at `doc
 
 Do these steps on an up-to-date `main` with a clean working tree. `<x>` is the new version, for example `0.2.0`.
 
-1. Run `npm run release-check`.
-2. Run the pre-publish smoke and the release matrix (above). The release rule applies to the manifest.
-3. Run `npm version <x> --no-git-tag-version`. It writes `<x>` to `package.json` and `package-lock.json` and makes no commit and no tag.
-4. In `CHANGELOG.md`, move the entries under `## [Unreleased]` into the `## [<x>] - <YYYY-MM-DD>` section, directly below `## [Unreleased]`. Keep the groups: Added, Changed, Fixed and Removed. When a `## [<x>]` heading with no date is there, move the entries into that section and add the date to its heading. Leave the empty `## [Unreleased]` heading at the top for the next changes.
-5. Keep the section to a few entries that a user can see. Leave out tests, refactors and small changes.
-6. Copy `.test-artifacts/live/manifest.json` to `.release-records/<x>/manifest.json`. Do not add the manifest, its skipped rows or any test result to the `[<x>]` entry. Run `npm run check:invariants`; gate 59 fails on internal text in the changelog and the user guides.
-7. Run `npm run release:smoke` on macOS with Node 22. Check that it prints `ok` with the Node version and platform. In step 9, `release.yml` runs the same gate on Linux.
-8. Commit the version and changelog change, then push `main`.
+1. Run `npm version <x> --no-git-tag-version`. It writes the version to `package.json` and `package-lock.json`.
+2. In `CHANGELOG.md`, move the entries under `## [Unreleased]` into the `## [<x>] - <YYYY-MM-DD>` section, directly below `## [Unreleased]`. Keep the groups: Added, Changed, Fixed and Removed. When a `## [<x>]` heading with no date is there, move the entries into that section and add the date to its heading. Leave the empty `## [Unreleased]` heading at the top for the next changes.
+3. Keep the section to a few entries that a user can see. Leave out tests, refactors and small changes.
+4. Commit the version and changelog on `main`. Record the commit ID.
+5. Follow [the release rule](#the-release-rule) on that commit, including the supervised check on the packed tarball.
+6. Save the private release record in `.release-records/<x>/`. Resolve the gate before pushing the candidate.
+7. Check that the packed-install smoke printed `ok` with the Node version and platform. The workflow repeats this gate on Linux.
+8. Push the checked commit to `main`. Confirm that `main` still points to this commit before each dispatch.
 9. Run `gh workflow run release.yml --ref main`. The default is a dry run. Run `gh run watch` until it passes.
 10. Run `gh workflow run release.yml --ref main -f dry_run=false`. Run `gh run watch` until the publish passes.
 11. Run `npm view splitbrief@<x> version` to confirm the publish. The npmjs.com page shows the provenance.
 12. Tag the published commit: `git tag splitbrief@<x>` and `git push origin splitbrief@<x>`.
 13. Write the release notes from the changelog: `awk '/^## \[<x>\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > /tmp/splitbrief-<x>-notes.md`.
-14. Run `gh release create splitbrief@<x> --title "splitbrief <x>" --notes-file /tmp/splitbrief-<x>-notes.md`. The release carries the notes only; the manifest stays in `.release-records/<x>/`.
+14. Run `gh release create splitbrief@<x> --title "splitbrief <x>" --notes-file /tmp/splitbrief-<x>-notes.md`. The release carries the notes only.
 
 A failed workflow run publishes nothing when it fails before the publish step. Fix the cause on `main` and dispatch again. npm refuses a second publish of the same version, so a fix after a successful publish needs a new version.
 
 ### First publish (bootstrap)
 
-The first published version is `0.2.0`. Version `0.1.0` was never published, and the changelog has no entry for it. `package.json` already has version `0.1.0`, so `npm version 0.1.0` fails with "Version not changed". Bump the version only at procedure step 3. The changelog already has the `## [0.2.0]` heading; at procedure step 4, move the `[Unreleased]` entries into it and add its date.
+The first published version is `0.2.0`. Version `0.1.0` was never published, and the changelog has no entry for it. `package.json` already has version `0.1.0`, so `npm version 0.1.0` fails with "Version not changed". Bump the version only at procedure step 1. The changelog already has the `## [0.2.0]` heading; at procedure step 2, move the `[Unreleased]` entries into it and add its date.
 
 The name `splitbrief` has no package on the npm registry yet (`npm view splitbrief` returned 404 on 2026-10-11). npm configures a trusted publisher in the settings of an existing package, so the first publish uses a token.
 

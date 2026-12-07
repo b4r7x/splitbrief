@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deriveRunStatus } from '../../../../../src/core/sessions/run/status.js';
 import { resolveSessionDir } from '../../../helpers/live-cli-harness.js';
-import { gateLiveMatrixRow } from '../../../helpers/live-harness.js';
+import { requireLiveTools } from '../../../helpers/live-harness.js';
 import {
   createLivePathsProject,
   disposeLivePathsProject,
@@ -32,11 +32,8 @@ afterEach(async (ctx) => {
 describe('live paths: happy path', { timeout: 2 * LIVE_PATHS_TIMEOUT_MS }, () => {
   itLive('plans, builds and reviews to ready, then Apply closes the run applied', async (ctx) => {
     const crew = resolveLivePathsCrew();
-    const gate = await gateLiveMatrixRow(
-      [crew.plan.tool, crew.build.tool, crew.review.tool],
-      ctx.signal,
-    );
-    if (gate.kind === 'skip') return ctx.skip(gate.reason);
+    await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
     project = createLivePathsProject({ id: 'happy-path', fixture: SLUGIFY_FIXTURE, crew });
     const { projectDir } = project;
 

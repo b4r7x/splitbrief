@@ -4,7 +4,7 @@ import type { QueueHandler } from '../../../../../src/engine/orchestrator/types.
 import { resetAllStores } from '#testing/helpers/stores.js';
 import {
   executeLiveWorkflow,
-  gateLiveMatrixRow,
+  requireLiveTools,
   runLiveRowWithDeadline,
 } from '../../../helpers/live-harness.js';
 import {
@@ -51,11 +51,8 @@ afterEach(async (ctx) => {
 describe('live paths: correction during BUILD', { timeout: LIVE_PATHS_TIMEOUT_MS }, () => {
   itLive('a message sent during BUILD reaches the running brief once', async (ctx) => {
     const crew = resolveLivePathsCrew();
-    const gate = await gateLiveMatrixRow(
-      [crew.plan.tool, crew.build.tool, crew.review.tool],
-      ctx.signal,
-    );
-    if (gate.kind === 'skip') return ctx.skip(gate.reason);
+    await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
     project = createLivePathsProject({ id: 'build-correction', fixture: SLUGIFY_FIXTURE, crew });
     const { projectDir, config, startRun } = project;
     resetAllStores();

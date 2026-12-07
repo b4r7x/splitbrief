@@ -39,8 +39,7 @@ npm run test:integration      # git, worktree, run-loop and process tests
 npm run test:watch            # vitest watch mode
 npm run test:coverage         # tsx scripts/coverage-run.ts (vitest --coverage + run pruning)
 npm run release-check         # format:check -> typecheck -> lint -> test -> test:integration -> build -> e2e -> invariants -> skills:check (no coverage)
-npm run test:e2e:live         # OPT-IN, costs money: real CLI calls (needs SPLITBRIEF_REAL_CLI_E2E=1)
-npm run test:e2e:release      # OPT-IN release proof: full live matrix (needs SPLITBRIEF_RELEASE_LIVE=1; real CLI calls)
+npm run test:e2e:live         # opt-in typed-output probes with real CLIs
 npm run test-ci               # format -> typecheck -> lint -> test:coverage -> e2e -> invariants -> skills:check
 ```
 
@@ -117,7 +116,7 @@ Never write these there:
 - **Implementation detail in the changelog.** No function names, file paths, gate numbers, internal types or state-machine events. Write what the user gets or what changed for the user, grouped as Added, Changed, Fixed and Removed.
 - **Unfinished or apologetic words.** No "for now", "hack", "TODO", "temporary", "we hope" or "should work".
 
-Contributor docs (`docs/RELEASING.md`, `TESTING.md`, `DOGFOODING.md`, `INVARIANTS.md`, `CODE-STANDARD.md` and the other docs outside `package.json` `files`) may use process language. A contributor skill carries `metadata.internal: true`, so skills.sh hides it, and the marketplace does not list it. The live-matrix manifest is a private release record: it never goes into the changelog or a GitHub release ([RELEASING.md](./docs/RELEASING.md#the-release-rule)). Invariant gate 59 (`scripts/user-facing-text.ts`) checks the clear markers, and it checks that no warning label in `src/` carries a module tag, a camelCase name or a call form.
+Contributor docs (`docs/RELEASING.md`, `TESTING.md`, `DOGFOODING.md`, `INVARIANTS.md`, `CODE-STANDARD.md` and the other docs outside `package.json` `files`) may use process language. A contributor skill carries `metadata.internal: true`, so skills.sh hides it, and the marketplace does not list it. Keep the private release record out of the changelog and GitHub release notes ([RELEASING.md](./docs/RELEASING.md#the-release-rule)). Invariant gate 59 (`scripts/user-facing-text.ts`) checks the clear markers, and it checks that no warning label in `src/` carries a module tag, a camelCase name or a call form.
 
 ## Maintaining the agent skills
 

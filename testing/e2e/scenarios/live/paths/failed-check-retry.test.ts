@@ -8,7 +8,7 @@ import { createImplementer } from '../../../../../src/engine/runners/factory.js'
 import { resetAllStores } from '#testing/helpers/stores.js';
 import {
   executeLiveWorkflow,
-  gateLiveMatrixRow,
+  requireLiveTools,
   runLiveRowWithDeadline,
 } from '../../../helpers/live-harness.js';
 import {
@@ -42,11 +42,8 @@ afterEach(async (ctx) => {
 describe('live paths: failed check, then retry', { timeout: 2 * LIVE_PATHS_TIMEOUT_MS }, () => {
   itLive('a hidden check forces a consult, retry feedback and passes', async (ctx) => {
     const crew = resolveLivePathsCrew();
-    const gate = await gateLiveMatrixRow(
-      [crew.plan.tool, crew.build.tool, crew.review.tool],
-      ctx.signal,
-    );
-    if (gate.kind === 'skip') return ctx.skip(gate.reason);
+    await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
     project = createLivePathsProject({
       id: 'failed-check-retry',
       fixture: SLUGIFY_FIXTURE,

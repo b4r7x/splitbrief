@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRunnerPids } from '../../../../../src/core/sessions/runner-pids.js';
 import { deriveRunStatus } from '../../../../../src/core/sessions/run/status.js';
-import { gateLiveMatrixRow } from '../../../helpers/live-harness.js';
+import { requireLiveTools } from '../../../helpers/live-harness.js';
 import {
   buildCallState,
   createLivePathsProject,
@@ -35,11 +35,8 @@ afterEach(async (ctx) => {
 describe('live paths: crash mid-BUILD', { timeout: 3 * LIVE_PATHS_TIMEOUT_MS }, () => {
   itLive('a CLI killed during BUILD reopens, continues and applies', async (ctx) => {
     const crew = resolveLivePathsCrew();
-    const gate = await gateLiveMatrixRow(
-      [crew.plan.tool, crew.build.tool, crew.review.tool],
-      ctx.signal,
-    );
-    if (gate.kind === 'skip') return ctx.skip(gate.reason);
+    await requireLiveTools([crew.plan.tool, crew.build.tool, crew.review.tool], ctx.signal);
+
     project = createLivePathsProject({ id: 'crash-build', fixture: SLUGIFY_FIXTURE, crew });
     const { projectDir } = project;
 

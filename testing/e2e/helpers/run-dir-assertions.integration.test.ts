@@ -249,21 +249,16 @@ describe('assertPlainStdout', () => {
 });
 
 describe('assertSessionDir', () => {
-  it('reports the runner-call counts and per-brief durations of a clean run', () => {
+  it('returns the declared tasks of a clean run', () => {
     const dir = tempDir('run-dir-assertions-ok');
     writeSessionDir(dir);
 
-    const facts = assertSessionDir(dir, {
+    const tasks = assertSessionDir(dir, {
       expectedBriefs: { min: 1, max: 3 },
       completed: 2,
     });
 
-    expect(facts.calls).toEqual({ planner: 1, implementer: 2, review: 1 });
-    expect(facts.perBrief).toEqual([
-      { id: 'T001', durationMs: 4200 },
-      { id: 'T002', durationMs: 1300 },
-    ]);
-    expect(facts.tasks.map((task) => task.id)).toEqual(['T001', 'T002']);
+    expect(tasks.map((task) => task.id)).toEqual(['T001', 'T002']);
   });
 
   it('rejects a done count that disagrees with the run records', () => {
