@@ -8,6 +8,7 @@ import {
 } from '../../../core/recovery/resume-command.js';
 import {
   CONFIRM_PHRASE,
+  USER_DENIED_REASON,
   type TieredApprovalRequest,
   type TieredApprovalResponse,
 } from '../../../core/approval/types.js';
@@ -108,7 +109,7 @@ async function askAboutProtectedWrite(
     return { decision: 'confirm', phrase: answer, reason: 'keep this version' };
   return {
     decision: 'deny',
-    reason: answer === 'put back' ? 'user_denied' : WORKFLOW_CANCEL_REASON_USER,
+    reason: answer === 'put back' ? USER_DENIED_REASON : WORKFLOW_CANCEL_REASON_USER,
   };
 }
 

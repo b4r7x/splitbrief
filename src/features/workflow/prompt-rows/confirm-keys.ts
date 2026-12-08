@@ -1,6 +1,10 @@
 import type { Key } from 'ink';
 import { isItemIndexVisible } from '../../../components/pickers/scroll-window.js';
-import { CONFIRM_PHRASE, type TieredApprovalResponse } from '../../../core/approval/types.js';
+import {
+  CONFIRM_PHRASE,
+  USER_DENIED_REASON,
+  type TieredApprovalResponse,
+} from '../../../core/approval/types.js';
 import type { ActionClass } from '../../../core/schemas/enums.js';
 import { navigateIndex } from '../../../utils/indexing.js';
 import {
@@ -42,7 +46,7 @@ export type ConfirmKeyResult =
 // An answer, unlike a prompt closed by a stop: the engine reads `user_cancelled` as the stop.
 const DENY: ConfirmKeyResult = {
   kind: 'answer',
-  answer: { decision: 'deny', reason: 'user_denied' },
+  answer: { decision: 'deny', reason: USER_DENIED_REASON },
 };
 
 function confirmWith(reason: string): ConfirmKeyResult {

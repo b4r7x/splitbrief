@@ -19,6 +19,19 @@ describe('buildApprovalDeniedRecoveryIssue', () => {
     expect(issue.recommendedAction).toBe('retry-same-worker');
     expectValidRecoveryIssue(issue);
   });
+
+  it("reads a person's deny in words and keeps its stored code", () => {
+    const issue = buildApprovalDeniedRecoveryIssue({
+      task: makeTask({ id: 'T027' }),
+      createdAt,
+      deniedFiles: ['.github/workflows/ci.yml'],
+      denialReason: 'user_denied',
+    });
+
+    expect(issue.details).toContain('Denied: you declined the write');
+    expect(issue.details.join('\n')).not.toContain('user_denied');
+    expect(issue.facts?.denialReason).toBe('user_denied');
+  });
 });
 
 describe('buildSnapshotFailedRecoveryIssue', () => {

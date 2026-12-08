@@ -1,3 +1,4 @@
+import { denialReasonText } from '../../../../core/approval/types.js';
 import type { Config } from '../../../../core/schemas/config.js';
 import type { PreWriteApprovals } from './write.js';
 import type { Task } from '../../../../core/schemas/task.js';
@@ -45,7 +46,7 @@ export function denialMessage(input: {
   blocked: boolean;
 }): string {
   const { decision, discardedFiles, savedTo } = input.denial;
-  const reason = decision.reason ?? 'denied';
+  const reason = denialReasonText(decision.reason ?? 'denied');
   const lead = input.blocked
     ? `${input.subject} changed files blocked by approval gate: ${reason}.`
     : `Approval gate denied ${decision.deniedFiles.join(', ')}: ${reason}.`;

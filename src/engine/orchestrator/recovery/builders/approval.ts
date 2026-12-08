@@ -1,3 +1,4 @@
+import { denialReasonText } from '../../../../core/approval/types.js';
 import type { RecoveryIssue } from '../../../../core/schemas/recovery/schemas.js';
 import { haltActions, chooseRecommended } from './actions.js';
 import { taskFiles, attemptDetails } from './details.js';
@@ -34,7 +35,9 @@ export function buildApprovalDeniedRecoveryIssue(
     affectedTaskIds: [opts.task.id],
     message: `${opts.task.id} was denied at the approval gate`,
     details: [
-      opts.denialReason !== undefined ? `Denied: ${opts.denialReason}` : undefined,
+      opts.denialReason !== undefined
+        ? `Denied: ${denialReasonText(opts.denialReason)}`
+        : undefined,
       denied.length > 0 ? `Blocked files: ${denied.join(', ')}` : undefined,
       ...attemptDetails(opts.attempts),
     ].filter((detail): detail is string => detail !== undefined),

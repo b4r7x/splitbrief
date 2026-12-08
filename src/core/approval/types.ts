@@ -5,6 +5,14 @@ import type { UserMessageInput } from '../types/user-input.js';
 
 export const CONFIRM_PHRASE = 'I confirm';
 
+/** The reason a person's deny carries. Runs store this code; `denialReasonText` gives its words. */
+export const USER_DENIED_REASON = 'user_denied';
+
+/** The words a deny reason reads as wherever a run shows it. */
+export function denialReasonText(reason: string): string {
+  return reason === USER_DENIED_REASON ? 'you declined the write' : reason;
+}
+
 /** What a gate does with an action class: let it through, or ask for a confirmation. */
 export type ApprovalTier = 'auto' | 'confirm';
 
