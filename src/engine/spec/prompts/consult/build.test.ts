@@ -7,6 +7,7 @@ import type { ConsultRecord } from '../../../../core/schemas/workflow/consult-re
 import { buildConsultPrompt } from './build.js';
 import type { ConsultPromptInput } from './types.js';
 import { DIRECT_WRITER_TASK_RULE, TASK_CMD_CHECK_RULE } from '../plan-session.js';
+import { PACKAGE_CHANGE_COMMANDS } from '../system.js';
 
 const plan: Plan = {
   summary: 'Add greeting support',
@@ -369,6 +370,15 @@ describe('buildConsultPrompt', () => {
     (resumed) => {
       expect(buildConsultPrompt(consultInput({ resumed }))).toContain(
         'Use git only to read (status, diff, log, show); never commit, branch, tag, checkout, switch, stash, reset, restore, rebase, merge, add, or change git config or hooks',
+      );
+    },
+  );
+
+  it.each([false, true])(
+    'forbids a brief or guidance (resumed=%s) to order the package-manager commands BUILD cannot run',
+    (resumed) => {
+      expect(buildConsultPrompt(consultInput({ resumed }))).toContain(
+        `BUILD cannot run ${PACKAGE_CHANGE_COMMANDS}, and SPLITBRIEF stops the brief at that command. Never order one in a task, not even with \`--package-lock-only\` to write a lockfile.`,
       );
     },
   );

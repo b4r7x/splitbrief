@@ -4,7 +4,7 @@ import { SOFT_SEP } from '../../../../core/separators.js';
 import { formatTaskHeading, taskTargetLabel } from '../../../../core/run-view/brief-labels.js';
 import { formatTaskStartedParts } from '../event-rows/format.js';
 import type { ConversationRow, ConversationRowBlock, ConversationRowSegment } from '../types.js';
-import { segmentedRow } from '../row-format/rows.js';
+import { publishedSegmentedRow } from '../row-format/rows.js';
 import { sanitizeRowDisplayText } from '../row-format/text.js';
 import { wrapPathAware } from '../../../../utils/display-text/wrap.js';
 import { wrapWidthFor } from '../row-format/markers.js';
@@ -137,7 +137,7 @@ export function taskStartedRowBlock(input: {
     // The wrapper drops the space it breaks on, so a line starts where the full text says it does.
     const lineStart = protectedFullText.indexOf(protectedLine, offset);
     const segments = segmentsForRowText(parts, line, lineStart);
-    const row = segmentedRow(
+    const row = publishedSegmentedRow(
       `${input.keyPrefix}-${lineIndex}`,
       lineIndex === 0 ? segments : withoutLeadingBreak(segments),
       'task-header',

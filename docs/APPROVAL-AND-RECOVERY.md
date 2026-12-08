@@ -292,7 +292,7 @@ The tripwire inspects tool calls reported by a `cli` implementer. A write outsid
 
 In checkout mode (`workflow.isolation: none`) the boundary is the checkout itself. A write inside the checkout is allowed. A write outside it halts `implementer-left-isolation`, and a package-manager install halts. A read outside it is only logged.
 
-BUILD cannot install, remove or update packages. If a package-manager command stops the run, retry the brief without that command. Normal tool caches remain allowed. The boundary checks tool-reported paths; it does not provide shell or network confinement.
+BUILD cannot install, remove or update packages. The planning session, the review that writes fix tasks and the consult that rewrites a brief get the same rule, so no brief orders such a command, not even `--package-lock-only` to write a lockfile. When a change needs a package installed or a lockfile written, the plan states that step in its decisions for you, and the plan card shows it. If a package-manager command stops the run, retry the brief without that command. Normal tool caches remain allowed. The boundary checks tool-reported paths; it does not provide shell or network confinement.
 
 The audit compares checkout files and git state before and after every implementer call, including extracted-code writers. Changed checkout files publish `checkout_changed_during_call`; the call stands. Moves of the checkout's HEAD or current branch do not halt a workspace run. Apply integrates the checkout later.
 

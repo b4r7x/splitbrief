@@ -490,6 +490,21 @@ describe('TaskSummary', () => {
     ui.unmount();
   });
 
+  it('shows the plan time whole or drops it whole when the Plan row is short', () => {
+    const feature =
+      'Add a GET /api/health endpoint that returns { status: "ok", uptime: process.uptime() }';
+    const summary = stageSummaryRow({ stage: 'plan', feature, duration: 80_000 });
+    const text = (width: number) =>
+      taskSummarySpans({ ...summary, width })
+        .map((span) => span.text)
+        .join('');
+    expect(text(101)).toBe(`Plan ${feature}`);
+    const fullWidth = getTerminalCellWidth(` ${glyph('stageDone')} Plan ${feature}  1m 20s`);
+    for (let width = fullWidth - 8; width <= fullWidth; width += 1) {
+      expect(text(width)).toBe(width === fullWidth ? `Plan ${feature}  1m 20s` : `Plan ${feature}`);
+    }
+  });
+
   it('colors the settled Plan label with planner and its title with text', () => {
     chalk.level = 3;
     const summary = stageSummaryRow({ stage: 'plan', feature: 'Fix the tests', duration: 1_000 });

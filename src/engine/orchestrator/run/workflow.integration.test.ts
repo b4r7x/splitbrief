@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { loggedDiagnostics } from '#testing/helpers/debug-log.js';
-import { createTempDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
+import { createTempDir, createTempProjectDir, cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import { createTestGitRepo } from '#testing/helpers/git.js';
 import {
   makeCallbacks,
@@ -1365,7 +1365,7 @@ describe('runWorkflow — smoke', () => {
         ] as const)(
           '%s, after %s (%s), continued in %s process',
           async (isolation, _label, fails, continuedIn) => {
-            const projectDir = createTempDir('run-workflow-test');
+            const projectDir = createTempProjectDir('run-workflow-test');
             dirs.push(projectDir);
             createTestGitRepo(projectDir, committed);
             // A file the user changed before the run is theirs: a restore returns it to their bytes.
@@ -1468,7 +1468,7 @@ describe('runWorkflow — smoke', () => {
         it.each(['worktree', 'checkout'] as const)(
           '%s, after a retry whose save fails, continued in this process',
           async (isolation) => {
-            const projectDir = createTempDir('run-workflow-test');
+            const projectDir = createTempProjectDir('run-workflow-test');
             dirs.push(projectDir);
             createTestGitRepo(projectDir, committed);
             writeFileSync(join(projectDir, 'dirty.txt'), 'dirty by the user\n');

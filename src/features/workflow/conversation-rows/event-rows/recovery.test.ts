@@ -456,6 +456,13 @@ describe('recoveryActionFailedRowBlock', () => {
     expect(pathProseLines[0]).toBe('Recovery  Skip brief blocked: Check test/member.test.js');
     expect(pathProseLines[1]?.startsWith('passed · Open ')).toBe(true);
 
+    // A fixed project, so the command wraps at the same cells on every OS temp folder.
+    const proseRef = {
+      projectDir: '/home/reports-team/workspace/projects/Reports · Europe',
+      sessionId: 'saved-run',
+    };
+    const proseCommand = continueRunCommand(proseRef);
+    const proseCommandText = String(proseCommand);
     const proseEvents: EngineEvent[] = [];
     const proseBus = createEventBus();
     proseBus.subscribe((event) => proseEvents.push(event));
@@ -464,7 +471,11 @@ describe('recoveryActionFailedRowBlock', () => {
       phase: 'implementing',
       issue: ISSUE,
       action: 'skip-current-task',
-      message: publication('Protected files blocked · Open ', command, ' in a terminal to decide.'),
+      message: publication(
+        'Protected files blocked · Open ',
+        proseCommand,
+        ' in a terminal to decide.',
+      ),
     });
     const proseEvent = proseEvents.find(
       (event): event is EngineEventOf<'recovery_action_failed'> =>
@@ -473,7 +484,7 @@ describe('recoveryActionFailedRowBlock', () => {
     if (!proseEvent) throw new Error('Missing prose-separator event');
     const proseWide = joinWrappedRows(recoveryActionFailedRowBlock('prose-wide', proseEvent, 1200));
     expect(proseWide).toContain('Protected files blocked · Open ');
-    expectRenderedProtectedCommand(proseWide, ref, commandText);
+    expectRenderedProtectedCommand(proseWide, proseRef, proseCommandText);
 
     const proseDotOffset = proseWide.indexOf(' · Open ');
     expect(proseDotOffset).toBeGreaterThan(0);
@@ -481,12 +492,14 @@ describe('recoveryActionFailedRowBlock', () => {
       const lines = wrappedLines(recoveryActionFailedRowBlock(`prose-${width}`, proseEvent, width));
       expect(lines[0]).toBe('Recovery  Skip brief blocked: Protected files blocked');
       expect(lines[1]?.startsWith('Open ')).toBe(true);
-      expect(lines.every((line) => !line.trimEnd().endsWith(' ·'))).toBe(true);
-      expectRenderedProtectedCommand(
-        joinWrappedRows(recoveryActionFailedRowBlock(`prose-${width}`, proseEvent, width)),
-        ref,
-        commandText,
+      expect(lines).toContain("'/home/reports-team/workspace/projects/Reports ·");
+      const rendered = joinWrappedRows(
+        recoveryActionFailedRowBlock(`prose-${width}`, proseEvent, width),
       );
+      expect(rendered).toBe(
+        `Recovery  Skip brief blocked: Protected files blocked Open ${proseCommandText} in a terminal to decide.`,
+      );
+      expectRenderedProtectedCommand(rendered, proseRef, proseCommandText);
     }
   });
 

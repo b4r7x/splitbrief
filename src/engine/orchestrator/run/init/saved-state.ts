@@ -193,7 +193,7 @@ export async function settleSavedState(input: SavedStateInput): Promise<SettledS
     );
     setTrackedState(savedState);
   }
-  // Close the previous call and reconcile its seats before a refused resume starts a new log segment.
+  // A refused resume still closes the previous call and reconciles its seats before its refusal.
   if (movedProject !== undefined)
     return {
       savedState,

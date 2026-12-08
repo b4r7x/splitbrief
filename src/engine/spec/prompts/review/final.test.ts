@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reviewPlan } from '#testing/helpers/review-plan.js';
 import type { TriageInput } from '../../../../core/schemas/review/verdict.js';
+import { PACKAGE_CHANGE_COMMANDS } from '../system.js';
 import { reviewInputsSection } from './changes.js';
 import { buildFinalReviewPrompt } from './final.js';
 
@@ -107,6 +108,25 @@ describe('the ids a review answer names', () => {
     expect(required).toContain('criterionId names only ids from Criterion ids');
     expect(required).toContain('a rejected findingId names only Pending Inputs ids');
   });
+
+  it.each(['task', 'final'] as const)(
+    'forbids a fix task of a %s review to order the package-manager commands BUILD cannot run',
+    (reviewKind) => {
+      const required = requiredResults(
+        buildFinalReviewPrompt({
+          spec: 'spec',
+          taskBriefs: 'briefs',
+          reviewKind,
+          plan: reviewPlan([]),
+          fixCycle: 1,
+        }),
+      );
+
+      expect(required).toContain(
+        `BUILD cannot run ${PACKAGE_CHANGE_COMMANDS}, and SPLITBRIEF stops the brief at that command. Never order one in a task, not even with \`--package-lock-only\` to write a lockfile.`,
+      );
+    },
+  );
 
   it('names the acceptance field of a finding, not of a fix task, in a fix cycle review', () => {
     const required = requiredResults(

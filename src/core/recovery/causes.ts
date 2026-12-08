@@ -2,6 +2,7 @@ import { capitalize } from '../../utils/capitalize.js';
 import { countNoun } from '../../utils/pluralize.js';
 import { CREW_SEAT_LABELS } from '../crew/identity.js';
 import type { SeatLineSpan } from '../crew/seat-line/collapse.js';
+import { REVIEW_FILE } from '../paths.js';
 import { SOFT_SEP } from '../separators.js';
 
 export const ALL_BRIEFS_SKIPPED_NOTICE =
@@ -27,6 +28,11 @@ export function finalReviewAnchor(fixCycles: number, reruns: number): string | u
 /** A review that judged its scope and found blockers, in the one wording every surface shares. */
 export function reviewFixQuestion(spent: number): string {
   return `${spent} fix rounds used. Start another?`;
+}
+
+/** A review halt's text with the file that holds its findings; a question keeps its end mark. */
+export function withReviewFilePointer(cause: string): string {
+  return cause.endsWith('?') ? `${cause} See ${REVIEW_FILE}.` : `${cause}; see ${REVIEW_FILE}`;
 }
 
 export function reviewFailedCause(review: string, blocking: number): string {

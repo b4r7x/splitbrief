@@ -20,7 +20,7 @@ import type {
   ConversationRowSegment,
   ConversationRowTone,
 } from '../types.js';
-import { segmentedRow } from './rows.js';
+import { publishedSegmentedRow } from './rows.js';
 import { publishRowDisplayText, sanitizeRowDisplayText } from './text.js';
 
 const CARD_MIN_WIDTH = 10;
@@ -237,7 +237,7 @@ export function prepareCardRows(input: CardBlockInput): PreparedCardRows {
       let rowIndex = 0;
 
       if (rowIndex >= start && rowIndex < end) {
-        rows.push(segmentedRow(`${input.keyPrefix}-top`, headerSegments, topKind));
+        rows.push(publishedSegmentedRow(`${input.keyPrefix}-top`, headerSegments, topKind));
       }
       rowIndex += 1;
 
@@ -248,7 +248,7 @@ export function prepareCardRows(input: CardBlockInput): PreparedCardRows {
         for (let offset = from; offset < to; offset += 1) {
           const text = entry.lines[offset] ?? '';
           rows.push(
-            segmentedRow(
+            publishedSegmentedRow(
               `${input.keyPrefix}-body-${index}-${offset}`,
               [
                 ...(bodyPrefix === '' ? [] : [{ text: bodyPrefix, tone: 'text' as const }]),

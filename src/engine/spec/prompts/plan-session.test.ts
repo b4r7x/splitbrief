@@ -11,6 +11,7 @@ import {
   planRevisedTurn,
   type PlanSessionPromptInput,
 } from './plan-session.js';
+import { workspaceRules } from './system.js';
 
 const input: PlanSessionPromptInput = {
   feature: 'Greet people by name',
@@ -112,6 +113,14 @@ describe('buildPlanSessionPrompt', () => {
   it('forbids every git write, as the BUILD prompt does', () => {
     expect(buildPlanSessionPrompt(input)).toContain(
       'Use git only to read (status, diff, log, show); never commit, branch, tag, checkout, switch, stash, reset, restore, rebase, merge, add, or change git config or hooks',
+    );
+  });
+
+  it('forbids a brief to order the package-manager commands the BUILD prompt forbids', () => {
+    const commands = 'a package-manager install, ci, add, remove or update (npm, pnpm, yarn, bun)';
+    expect(workspaceRules('/work')).toContain(`never run ${commands}`);
+    expect(buildPlanSessionPrompt(input)).toContain(
+      `- BUILD cannot run ${commands}, and SPLITBRIEF stops the brief at that command. Never order one in a task, not even with \`--package-lock-only\` to write a lockfile. When the change needs a package installed or a lockfile written, state that step in \`decisions\` for the user, and plan no task that runs it.`,
     );
   });
 

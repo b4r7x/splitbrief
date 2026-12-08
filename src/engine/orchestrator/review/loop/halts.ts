@@ -1,7 +1,6 @@
 import { requireReviewSeat } from '../../../../core/config/accessors/reviewer-runner.js';
 import { getRunnerCatalogDisplayName } from '../../../../core/config/accessors/runner-config.js';
-import { REVIEW_FILE } from '../../../../core/paths.js';
-import { reviewName } from '../../../../core/recovery/causes.js';
+import { reviewName, withReviewFilePointer } from '../../../../core/recovery/causes.js';
 import { redChecksOf, redCheckLine } from '../../../../core/review/accepted.js';
 import type { TriageInput } from '../../../../core/schemas/review/verdict.js';
 import { isTaskCompleted } from '../../../../core/schemas/task.js';
@@ -117,7 +116,7 @@ export async function haltFailedReview(args: {
   publishError({
     bus: args.wctx.bus,
     phase: state.phase,
-    message: `${issue.message}; see ${REVIEW_FILE}`,
+    message: withReviewFilePointer(issue.message),
     safety: { category: 'recovery', code: 'review_failed' },
   });
   return raisePendingRecovery(args.wctx, state, issue, args.setTrackedState);

@@ -842,6 +842,7 @@ it.each([
     if (projectName.includes('Reports · Europe')) {
       expect(liveScreen).toMatch(/Reports\s+·\s+Europe\/\.splitbrief\//u);
       expect(liveScreen).toMatch(/Reports *\n\s*· Europe'/u);
+      expect(liveScreen).not.toMatch(/^\s*·\s*$/mu);
     }
     const liveArgv = shellCommandArgv(sibling, liveCommand);
     expect(liveArgv).toEqual([
@@ -891,6 +892,7 @@ it.each([
     if (projectName.includes('Reports · Europe')) {
       expect(reopenedScreen).toMatch(/Reports\s+·\s+Europe\/\.splitbrief\//u);
       expect(reopenedScreen).toMatch(/Reports *\n\s*· Europe'/u);
+      expect(reopenedScreen).not.toMatch(/^\s*·\s*$/mu);
     }
     const reopenedArgv = shellCommandArgv(sibling, reopenedCommand);
     expect(reopenedArgv).toEqual([

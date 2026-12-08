@@ -82,8 +82,9 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     setTrackedState,
     signal: opts.signal,
   });
+  // A refused continue records its refusal on the run's bus, and no resume.
   if (settled.movedProject !== undefined) {
-    enterWorkspaceResume(settled.savedState);
+    args.setTrackedBus?.(bus);
     throw settled.movedProject;
   }
   const steerId = opts.steer?.text.trim() ? randomUUID() : undefined;
@@ -97,7 +98,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
 
   const seed = await readWorkspaceSeed(ref);
   const planningWorkspace = newWorkflow || seed !== null;
-  const recorded = settled.savedState;
+  let recorded = settled.savedState;
   function enter(savedState: WorkflowState | undefined): WorkflowState {
     return enterRunState({
       projectDir,
@@ -118,16 +119,13 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
       },
     });
   }
-  function enterWorkspaceResume(state: WorkflowState): WorkflowState {
-    args.setTrackedBus?.(bus);
-    return enter(state);
-  }
   let entered: WorkflowState | undefined;
-  if (planningWorkspace && recorded?.workspace !== undefined && !awaitsApply(recorded)) {
-    // Report a workspace failure as part of this resume. Seat setup can call the planner, so
-    // the workspace must be verified before that setup.
-    entered = enterWorkspaceResume(recorded);
-    await ensureRunWorkspace(ref, { config, isolation, bus }, entered, true);
+  if (planningWorkspace && recorded !== undefined && !awaitsApply(recorded)) {
+    // Seat setup can call the planner, so the workspace is verified, or acquired by a run stopped
+    // before it recorded one, before that setup. A refused continue is reported before the resume.
+    args.setTrackedBus?.(bus);
+    recorded = await ensureRunWorkspace(ref, { config, isolation, bus }, recorded, true);
+    entered = enter(recorded);
   }
   const seats = await buildSeats({
     opts,
@@ -141,6 +139,7 @@ export async function initializeWorkflow(args: InitializeWorkflowArgs): Promise<
     resumeHolder,
     setTrackedState,
     ...settled,
+    savedState: recorded,
   });
   if (!seats.ok) {
     return {

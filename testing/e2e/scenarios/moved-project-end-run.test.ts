@@ -1,9 +1,15 @@
 import { existsSync, readFileSync, realpathSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../../src/core/config/load/io.js';
 import { sessionDir } from '../../../src/core/paths.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
+import { ensureSessionDir } from '../../../src/core/sessions/spec-files.js';
+import { createInitialState } from '../../../src/core/state/machine.js';
 import { readRunEvents } from '../../../src/engine/events/replay.js';
+import { createRunIsolation } from '../../../src/engine/orchestrator/isolation/create.js';
+import { reserveWorkspaceSeed } from '../../../src/engine/orchestrator/isolation/seed.js';
+import { saveState } from '#testing/helpers/state-ops.js';
 import { cleanupTempDir } from '#testing/helpers/temp-dir.js';
 import {
   cli,
@@ -15,7 +21,7 @@ import {
   startAndSignal,
   type StopContinueFixture,
 } from '../helpers/stop-continue-fixture.js';
-import { transcriptText } from '../helpers/transcript-text.js';
+import { reopenedTranscriptText } from '../helpers/transcript-text.js';
 
 const STARTED_IN = 'This run started in';
 
@@ -66,18 +72,18 @@ describe('a run continued from a moved project folder', () => {
       const errors = events.filter((event) => event.type === 'error');
       expect(errors).toHaveLength(1);
       expect(errors[0]).toMatchObject({ message: sentence });
-      const resumeIndex = events.findLastIndex((event) => event.type === 'workflow_resumed');
-      expect(resumeIndex).toBeGreaterThanOrEqual(0);
+      expect(events.map((event) => event.type)).not.toContain('workflow_resumed');
       if (signal === 'SIGKILL') {
         const interrupted = events.filter(
           (event) =>
             event.type === 'runner_call_error' && event.error.code === 'runner_interrupted',
         );
         expect(interrupted).toHaveLength(1);
-        expect(events.slice(0, resumeIndex)).toContain(interrupted[0]);
+        const refusalIndex = events.findIndex((event) => event.type === 'error');
+        expect(events.slice(0, refusalIndex)).toContain(interrupted[0]);
       }
-      // The live-event gate drops every event after the earlier cancellation, so the transcript renders the continuation only.
-      const transcript = transcriptText(events.slice(resumeIndex));
+      const transcript = reopenedTranscriptText(events);
+      expect(transcript).not.toContain('Run continued');
       expect(transcript.split(STARTED_IN)).toHaveLength(2);
       for (const text of [transcript, resumed.stdout, resumed.stderr]) {
         expect(text).not.toContain('could not be verified');
@@ -90,6 +96,51 @@ describe('a run continued from a moved project folder', () => {
       expect(readState(target, parked.sessionId).tasks.map((task) => task.status)).toEqual([
         'done',
       ]);
+    },
+  );
+
+  it.each(['staged-copy', 'worktree'] as const)(
+    'says what to do when a %s run stopped before it recorded its workspace is continued after the project folder moved',
+    async (strategy) => {
+      fixture = createStopContinueFixture(undefined, { isolation: strategy });
+      const target = fixture;
+      const sessionId = `stopped-acquiring-${strategy}`;
+      const ref = { projectDir: target.projectDir, sessionId };
+      // The state a hard stop leaves while the run acquires its workspace: the isolation saved
+      // its record, and the run's state was not yet saved with the workspace.
+      vi.stubEnv('XDG_STATE_HOME', target.stateHome);
+      ensureSessionDir(target.projectDir, sessionId);
+      await reserveWorkspaceSeed(ref, strategy);
+      const stopped = createRunIsolation({ ...ref, strategy, onFallback: () => {} });
+      await stopped.open({ config: loadConfig(target.projectDir).config });
+      await stopped.dispose();
+      saveState(ref, { ...createInitialState('smoke'), phase: 'planning' });
+      const startedIn = realpathSync(target.projectDir);
+      const moved = { ...target, projectDir: join(target.tmpDir, 'moved-project') };
+      renameSync(target.projectDir, moved.projectDir);
+
+      const resumed = await cli(moved, ['continue', sessionId], { json: true, timeoutMs: 60_000 });
+
+      expect(resumed.exitCode, resumed.stderr).toBe(1);
+      const sentence = `${STARTED_IN} ${startedIn}. Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.`;
+      const lines = resumed.stdout
+        .trimEnd()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      const streamed = lines.filter((line) => line.type === 'event').map((line) => line.data);
+      expect(streamed.filter((event) => event.type === 'error')).toMatchObject([
+        { message: sentence },
+      ]);
+      expect(streamed.map((event) => event.type)).not.toContain('workflow_resumed');
+      expect(lines.at(-1)).toMatchObject({ type: 'result', sessionId, exitCode: 1 });
+      const { events } = await readRunEvents({ projectDir: moved.projectDir, sessionId });
+      expect(events.filter((event) => event.type === 'error')).toMatchObject([
+        { message: sentence },
+      ]);
+      expect(events.map((event) => event.type)).not.toContain('workflow_resumed');
+      const transcript = reopenedTranscriptText(events);
+      expect(transcript).not.toContain('Run continued');
+      expect(transcript.split(STARTED_IN)).toHaveLength(2);
     },
   );
 

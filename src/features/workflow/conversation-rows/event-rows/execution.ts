@@ -8,7 +8,7 @@ import {
 } from '../blocks/implementer-diff-card.js';
 import type { ConversationRowBlock, ConversationRowSegment, RowBuildContext } from '../types.js';
 import { preformattedOutputBlock } from '../row-format/preformatted-block.js';
-import { segmentedRow } from '../row-format/rows.js';
+import { publishedSegmentedRow, segmentedRow } from '../row-format/rows.js';
 import { sanitizeRowDisplayText } from '../row-format/text.js';
 import {
   reviewChecksSegments,
@@ -110,18 +110,19 @@ export function implementerFailedRowBlock(
   width: number,
   expanded: boolean,
 ): ConversationRowBlock | null {
-  const { value } = implementerFailureCard(event, width, expanded);
-  return wrappedSegmentsBlock({
-    keyPrefix,
-    segments: [
-      { text: CREW_SEAT_LABELS.build, tone: CREW_SEAT_ROLES.build },
-      { text: ' ', tone: 'textDim' },
-      { text: 'failed', tone: stateTone('failed') },
-      ...(value ? [{ text: `  ${value}`, tone: 'textDim' as const }] : []),
-    ],
-    width,
-    kind: 'card',
-  });
+  const { value, expandable } = implementerFailureCard(event, width, expanded);
+  const segments: ConversationRowSegment[] = [
+    { text: CREW_SEAT_LABELS.build, tone: CREW_SEAT_ROLES.build },
+    { text: ' ', tone: 'textDim' },
+    { text: 'failed', tone: stateTone('failed') },
+    ...(value ? [{ text: `  ${value}`, tone: 'textDim' as const }] : []),
+  ];
+  // A cut cause fills one row and was masked whole before the cut: a second mask reads its last
+  // word as the end of the text.
+  if (expandable && !expanded) {
+    return rowsBlock(keyPrefix, [publishedSegmentedRow(`${keyPrefix}-0`, segments, 'card')]);
+  }
+  return wrappedSegmentsBlock({ keyPrefix, segments, width, kind: 'card' });
 }
 
 /** A call that continued an interrupted attempt of its brief kept that attempt's files. */

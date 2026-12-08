@@ -8,7 +8,11 @@ import {
   instructionsSection,
   workspaceReadInstructions,
 } from '../builder.js';
-import { TASK_CMD_CHECK_RULE, DIRECT_WRITER_TASK_RULE } from '../plan-session.js';
+import {
+  TASK_CMD_CHECK_RULE,
+  DIRECT_WRITER_TASK_RULE,
+  TASK_PACKAGE_RULE,
+} from '../plan-session.js';
 import { GIT_READ_ONLY_RULE } from '../system.js';
 import { decisionLines, planSection, taskBody, revisionSection, otherTaskLines } from './brief.js';
 import { attemptLines } from './history.js';
@@ -30,6 +34,8 @@ const CANNOT_ACTION =
 const CONSULT_RULES = `The workspace rule: \`guidance\`, \`rewrite-task\` and \`split-task\` continue on the workspace as the failed attempt left it. The edits of the attempt stay, also its edits to files of earlier done tasks. A rewrite or a split names in its brief what to keep, change or remove of these edits.
 
 The scope rule applies to every brief, including review fix briefs. If only the brief limits a test repair, use \`rewrite-task\` to include the test and the specific source it exercises. Keep its criteria, checks and existing edits. The user's explicit instructions outrank the brief. If the repair conflicts with the user's explicit instruction, ask once with \`ask-user\`. Quote the instruction and name the specific edit needed. Make permission for that edit the default. Offer keeping the restriction as the other choice. Keep a refusal as an operator instruction and do not ask again about that edit.
+
+The package rule applies to every brief and to \`guidance\`: ${TASK_PACKAGE_RULE}
 
 The answer rule: SPLITBRIEF gives the user's answer to an \`ask-user\` question to the same implementer, as an instruction for its next attempt. On a stuck review, the next review reads the answer. An answer or an instruction of the user that asks you to decide is the user's consent to decide that matter yourself. An answer cannot change a seat's tool or model, buy credits, or wait for a limit to reset. Offer only choices that the next attempt can carry out. Change seats in \`/crew\`.
 

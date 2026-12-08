@@ -119,20 +119,25 @@ const REVIEW_REPLY = JSON.stringify(
  * Only `buildFinalReviewPrompt` titles its prompt "Final Implementation Review", so the title is
  * what the script branches on.
  */
-function plannerScript(consult = '() => undefined', protectedWrite?: string): string {
-  const plan =
-    protectedWrite === undefined
-      ? PLAN_ANSWER
-      : {
-          result: {
-            ...PLAN_ANSWER.result,
-            tasks: PLAN_ANSWER.result.tasks.map((task) => ({
+function plannerScript(
+  consult = '() => undefined',
+  protectedWrite?: string,
+  summary = PLAN_ANSWER.result.summary,
+): string {
+  const plan = {
+    result: {
+      ...PLAN_ANSWER.result,
+      summary,
+      tasks:
+        protectedWrite === undefined
+          ? PLAN_ANSWER.result.tasks
+          : PLAN_ANSWER.result.tasks.map((task) => ({
               ...task,
               suggestedFiles: [...task.suggestedFiles, protectedWrite],
               protectedOperations: [{ path: protectedWrite, operation: 'write' }],
             })),
-          },
-        };
+    },
+  };
   return `import fs from 'node:fs';
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
@@ -526,6 +531,7 @@ export function createStopContinueFixture(
     consult?: (tmpDir: string) => string;
     builtCli?: true;
     protectedWrite?: string | undefined;
+    summary?: string;
   } = {},
 ): StopContinueFixture {
   const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), 'splitbrief-stop-continue-')));
@@ -535,7 +541,11 @@ export function createStopContinueFixture(
 
   createTestGitRepo(projectDir, {
     '.gitignore': 'node_modules\n',
-    'tools/planner.mjs': plannerScript(options.consult?.(tmpDir), options.protectedWrite),
+    'tools/planner.mjs': plannerScript(
+      options.consult?.(tmpDir),
+      options.protectedWrite,
+      options.summary,
+    ),
     'tools/implementer.mjs': script(projectDir),
   });
 

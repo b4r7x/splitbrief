@@ -153,6 +153,32 @@ describe('wrapPathAwareLine span-aware wrapping', () => {
     }
   });
 
+  it('starts the next over-long path on the row of a kept separator instead of leaving it alone', () => {
+    const folder =
+      '/private/var/folders/k8/y30tf3zs7pbg6bnv5hsd_7nr0000gn/T/splitbrief-stop-continue-weNGaK/quarterly-regional-financial-statements-archives/Reports · Europe';
+    const source = publication(
+      'files in ',
+      publishedPath(
+        `${folder}/.splitbrief/sessions/2026-12-08-smoke/stage-04daec19a1cb485a17bd19419bd775cd/workspace`,
+      ),
+      ': requirements.txt.',
+    );
+    const rows = collectRows(source, 56, { dropSeparator: '·' });
+    expect(rows.map((row) => row.text)).toEqual([
+      'files in',
+      '/private/var/folders/k8/y30tf3zs7pbg6bnv5hsd_7nr0000gn/',
+      'T/splitbrief-stop-continue-weNGaK/',
+      'quarterly-regional-financial-statements-archives/Reports',
+      '· Europe/.splitbrief/sessions/2026-12-08-smoke/',
+      'stage-04daec19a1cb485a17bd19419bd775cd/workspace:',
+      'requirements.txt.',
+    ]);
+    const full = String(source);
+    for (const span of rows.flatMap((row) => row.spans)) {
+      expect(full.slice(span.start, span.start + span.text.length)).toBe(span.text);
+    }
+  });
+
   it('uses continuationWidth on continuation rows and preserves source offsets', () => {
     const hard = collectRows('abcdefghijklmn', 6, { continuationWidth: 4, dropSeparator: '·' });
     expect(hard.map((row) => row.text)).toEqual(['abcdef', 'ghij', 'klmn']);

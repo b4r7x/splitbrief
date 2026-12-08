@@ -11,7 +11,8 @@ import type { CopyFact, CopySegment, RecordRow, RunRow } from '../../closed/copy
 import { cutFactMiddle, fitFacts } from '../../closed/fit-facts.js';
 import type { ConversationRow, ConversationRowBlock, ConversationRowSegment } from '../types.js';
 import { rowLeadingCells } from './markers.js';
-import { segmentedRow } from './rows.js';
+import { publishedSegmentedRow } from './rows.js';
+import { sanitizeRowDisplayText } from './text.js';
 
 /** The label column: the widest label and the two spaces after it. */
 export const LABEL_CELLS = 'Session'.length + 2;
@@ -53,7 +54,7 @@ export function treeLines(rows: readonly RecordRow[], width: number): TreeLine[]
             spans: taskSummarySpans({ ...row.brief, width: width - LABEL_CELLS, quiet: true }),
           },
         ]
-      : proseLines(row, valueWidth).map((line) => ({
+      : proseLines({ ...row, segments: row.segments.map(maskedFact) }, valueWidth).map((line) => ({
           label: line.label,
           ...(line.seat !== undefined && { seat: line.seat }),
           spans: fitRow(
@@ -73,7 +74,7 @@ export function treeLines(rows: readonly RecordRow[], width: number): TreeLine[]
  * stage label wears the tone of its seat, and every other label stays behind the facts it names.
  */
 export function treeRow(key: string, line: TreeLine, last: boolean): ConversationRow {
-  return segmentedRow(
+  return publishedSegmentedRow(
     key,
     [
       {
@@ -109,6 +110,13 @@ export function fitRow(facts: RunRow['segments'], budget: number): CopySegment[]
   if (fitted.length > 0) return fitted;
   const [first] = spans;
   return first === undefined ? [] : cutFactMiddle(first, budget);
+}
+
+/** A fit or a wrap cuts a fact, so each span is masked whole before it. */
+function maskedFact(fact: CopyFact): CopyFact {
+  return 'spans' in fact
+    ? { spans: fact.spans.map((span) => ({ ...span, text: sanitizeRowDisplayText(span.text) })) }
+    : { ...fact, text: sanitizeRowDisplayText(fact.text) };
 }
 
 /** A prose row wraps at words, each further line under the text after its lead. */

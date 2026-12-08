@@ -7,7 +7,7 @@ import {
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { cardRowsLayout, cardRowsWindow } from '../row-format/label-card.js';
 import { wrapWidthFor } from '../row-format/markers.js';
-import { segmentedRow, blankRow } from '../row-format/rows.js';
+import { blankRow, publishedSegmentedRow } from '../row-format/rows.js';
 import { sanitizeSegment, wrappedProseSegments } from '../row-format/text.js';
 import type {
   ConversationRow,
@@ -30,17 +30,13 @@ export function rowsBlock(
   rows: readonly ConversationRow[],
 ): ConversationRowBlock | null {
   if (rows.length === 0) return null;
-  const safeRows = rows.map((sourceRow) => ({
-    ...sourceRow,
-    segments: sourceRow.segments.map(sanitizeSegment),
-  }));
-  const activeRowKey = [...safeRows].reverse().find(isActiveRow)?.key;
+  const activeRowKey = [...rows].reverse().find(isActiveRow)?.key;
   return {
     key,
-    rowCount: safeRows.length,
+    rowCount: rows.length,
     renderableUnits: 1,
     ...(activeRowKey !== undefined ? { activeRowKey } : {}),
-    createRows: (windowStart, windowEnd) => safeRows.slice(windowStart, windowEnd),
+    createRows: (windowStart, windowEnd) => rows.slice(windowStart, windowEnd),
   };
 }
 
@@ -60,7 +56,9 @@ export function wrappedSegmentsBlock(input: {
       wrapWidthFor(kind, input.width),
       input.indent,
       input.continuationIndent,
-    ).map((segments, index) => segmentedRow(`${input.keyPrefix}-${index}`, segments, kind)),
+    ).map((segments, index) =>
+      publishedSegmentedRow(`${input.keyPrefix}-${index}`, segments, kind),
+    ),
   );
 }
 
@@ -106,7 +104,7 @@ export function wholeSegmentsBlock(
   if (segments.length > 0) lines.push(segments);
   return rowsBlock(
     keyPrefix,
-    lines.map((parts, index) => segmentedRow(`${keyPrefix}-${index}`, parts, kind)),
+    lines.map((parts, index) => publishedSegmentedRow(`${keyPrefix}-${index}`, parts, kind)),
   );
 }
 

@@ -1,6 +1,11 @@
 import { publication, publicationRecord } from '../../utils/display-text/publication.js';
 import { recoveryActionLabel } from '../../core/recovery/action-label.js';
-import { cannotDetail, reviewFailedCause, reviewName } from '../../core/recovery/causes.js';
+import {
+  cannotDetail,
+  reviewFailedCause,
+  reviewName,
+  withReviewFilePointer,
+} from '../../core/recovery/causes.js';
 import { haltOf, recoveryHaltLabel } from '../../core/recovery/halt.js';
 import { reportedDetail, reportedProviderMessage } from '../../core/recovery/reported.js';
 import { formatResetAt } from '../../core/recovery/reset-clock.js';
@@ -229,7 +234,7 @@ export function failIfFinalReviewFailed(
     }),
   });
   throw cliError(
-    `${reviewFailedCause(reviewName({ scope: 'final' }), blocking)}; see review.md`,
+    withReviewFilePointer(reviewFailedCause(reviewName({ scope: 'final' }), blocking)),
     1,
   );
 }

@@ -1,7 +1,7 @@
 import type { ConversationRowKind, ConversationRowTone } from '../types.js';
 import type { ConversationRow } from '../types.js';
 import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
-import { row, segmentedRow } from './rows.js';
+import { publishedRow, publishedSegmentedRow } from './rows.js';
 import { sanitizeRowDisplayText, wrappedProseTexts } from './text.js';
 
 export const INLINE_LABEL_GAP = ' ';
@@ -66,7 +66,7 @@ export function cardRowsWindow(input: CardRowsWindowInput): ConversationRow[] {
     const index = start + offset;
     if (index > 0 || !hasValue) {
       return {
-        ...row({
+        ...publishedRow({
           key: `${keyPrefix}-${index}`,
           text: line,
           tone: index > 0 ? valueTone : labelTone,
@@ -76,7 +76,7 @@ export function cardRowsWindow(input: CardRowsWindowInput): ConversationRow[] {
       };
     }
     return {
-      ...segmentedRow(
+      ...publishedSegmentedRow(
         `${keyPrefix}-${index}`,
         [
           { text: line.slice(0, labelText.length), tone: labelTone },

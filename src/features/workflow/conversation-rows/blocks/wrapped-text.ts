@@ -1,6 +1,6 @@
 import { isActiveKind } from './compose.js';
 import { wrapWidthFor } from '../row-format/markers.js';
-import { row } from '../row-format/rows.js';
+import { publishedRow } from '../row-format/rows.js';
 import {
   sanitizeRowDisplayText,
   wrappedProseSegments,
@@ -122,7 +122,7 @@ function eventWrappedRowsWindow(input: {
   const kind = input.kind ?? 'message';
 
   return input.lines.slice(start, end).map((wrappedLine, offset) =>
-    row({
+    publishedRow({
       key: `${input.keyPrefix}-${start + offset}`,
       text: wrappedLine,
       tone: input.tone,

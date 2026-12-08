@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
+import { createProgram, parseJsonConfigFileContent, readConfigFile, sys } from 'typescript';
 import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
 
 const execFileAsync = promisify(execFile);
@@ -52,28 +52,17 @@ describe('models.dev parser runtime', () => {
     emitted = join(root, 'dist');
     writeFileSync(join(root, 'package.json'), '{"type":"module"}');
     symlinkSync(join(projectRoot, 'node_modules'), join(root, 'node_modules'), 'dir');
-    for (const source of [
-      'engine/providers/models-dev/parse.ts',
-      'engine/providers/models-dev/parse-worker.ts',
-      'engine/providers/models-dev/record.ts',
-      'core/schemas/models-dev.ts',
-      'utils/type-guards.ts',
-      'utils/error.ts',
-    ]) {
-      const output = join(emitted, source.replace(/\.ts$/, '.js'));
-      mkdirSync(dirname(output), { recursive: true });
-      writeFileSync(
-        output,
-        transpileModule(readFileSync(join(projectRoot, 'src', source), 'utf8'), {
-          fileName: source,
-          compilerOptions: {
-            module: ModuleKind.ESNext,
-            target: ScriptTarget.ES2024,
-            verbatimModuleSyntax: true,
-          },
-        }).outputText,
-      );
-    }
+    const config = parseJsonConfigFileContent(
+      readConfigFile(join(projectRoot, 'tsconfig.json'), sys.readFile).config,
+      sys,
+      projectRoot,
+    );
+    createProgram(
+      [parserPath, workerPath].map((path) =>
+        join(projectRoot, 'src', path.replace(/\.js$/, '.ts')),
+      ),
+      { ...config.options, outDir: emitted },
+    ).emit();
     originalWorker = readFileSync(join(emitted, workerPath), 'utf8');
   });
 

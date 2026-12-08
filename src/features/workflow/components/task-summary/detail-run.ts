@@ -5,7 +5,6 @@ import { SOFT_SEP } from '../../../../core/separators.js';
 import type { StateTone } from '../../../../core/theme/state-tone.js';
 import { glyph } from '../../../../lib/glyphs.js';
 import {
-  truncateTerminalDisplayTextMiddle,
   truncateTerminalDisplayText,
   elidePathMiddle,
 } from '../../../../utils/display-text/truncate.js';
@@ -118,17 +117,8 @@ export function fitDetailRun(
   const isSettled = settled ?? isSettledTail(tail);
   if (!isSettled) {
     const segments = [...counted];
-    while (segments.length > 1 && cells(segments) > budget) segments.pop();
+    while (segments.length > 0 && cells(segments) > budget) segments.pop();
     if (cells(segments) <= budget) return { head, tail: segments };
-
-    const only = segments[0];
-    const room = budget - getTerminalCellWidth(head) - TITLE_SEP.length;
-    if (only !== undefined && room > 0) {
-      return {
-        head,
-        tail: [{ ...only, text: truncateTerminalDisplayTextMiddle(only.text, room) }],
-      };
-    }
     return { head: formatTaskHeading(task, budget), tail: [] };
   }
 

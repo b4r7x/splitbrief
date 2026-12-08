@@ -52,6 +52,7 @@ const STARTED_IN = 'This run started in';
 const WHAT_TO_DO =
   'Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.';
 const MOVED_BYLINE = 'Move the project back or end the run';
+const RUN_CONTINUED = 'Run continued';
 
 let fixture: StopContinueFixture | undefined;
 let restorePath: (() => void) | undefined;
@@ -409,6 +410,7 @@ describe('e2e: the run screen of a run whose project folder moved', () => {
             },
           );
           expect(words()).toContain(expectedRefusal);
+          expect.soft(words(), display.screen()).not.toContain(RUN_CONTINUED);
           expect(words()).toContain(MOVED_BYLINE);
           expect(display.screen()).toContain('/ for a command');
           expect(words()).not.toContain('to retry the step');
@@ -459,6 +461,8 @@ describe('e2e: the run screen of a run whose project folder moved', () => {
           });
           expect(words()).not.toContain(MOVED_BYLINE);
           expect(words()).toContain(originalDir);
+          expect(words()).toContain(expectedRefusal);
+          expect.soft(words(), display.screen()).not.toContain(RUN_CONTINUED);
           expect(words()).not.toContain(DEFAULT_REDACTION_MARKER);
 
           const { afterTeardown, restoredScreen } = await quitAndReadTeardown();

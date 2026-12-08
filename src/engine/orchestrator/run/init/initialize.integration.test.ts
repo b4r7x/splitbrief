@@ -2,7 +2,7 @@ import { planningMutationError } from '../../../planners/mutation-error.js';
 import { makeModelCacheAccessor } from '#testing/helpers/factories/model-cache.js';
 import { plainUserMessage } from '../../../../core/types/user-input.js';
 
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile } from 'node:fs/promises';
@@ -62,6 +62,7 @@ import { initializeWorkflow } from './initialize.js';
 import { createPlannerSeat } from './seats.js';
 import { runTaskLoop } from '../../task/loop.js';
 import { createRunIsolation } from '../../isolation/create.js';
+import { reserveWorkspaceSeed } from '../../isolation/seed.js';
 import type { RunIsolation } from '../../isolation/types.js';
 import {
   parsePreparedConfig,
@@ -190,6 +191,7 @@ async function initializeTestWorkflow(
     onPlannerReply?: ReturnType<typeof makeCallbacks>['callbacks']['onPlannerReply'];
     eventSink?: (event: EngineEvent) => void;
     eventBus?: EventBus;
+    setTrackedBus?: (bus: EventBus) => void;
     signal?: AbortSignal;
     headless?: boolean;
     plain?: boolean;
@@ -272,6 +274,7 @@ async function initializeTestWorkflow(
     setTrackedState: (state) => {
       tracked.current = state;
     },
+    setTrackedBus: input.setTrackedBus,
     resumeHolder: input.resumeHolder ?? { messages: [] },
     isolation: input.isolation ?? makeCopyingIsolation(input.projectDir, input.sessionId),
     savedState: input.savedState,
@@ -1613,6 +1616,190 @@ describe('initializeWorkflow — a task interrupted mid-gate', () => {
       expect(readFileSync(join(projectDir, 'src/shared.ts'), 'utf-8')).toBe('original');
     });
   });
+});
+
+describe('initializeWorkflow — a continue that a moved project folder refuses', () => {
+  async function continueMoved(
+    projectDir: string,
+    sessionId: string,
+    task: Task,
+  ): Promise<{ refusal: unknown; events: EngineEvent[]; trackedBuses: EventBus[] }> {
+    const feature = 'continue after the project folder moved';
+    const events: EngineEvent[] = [];
+    const trackedBuses: EventBus[] = [];
+    const refusal = await initializeTestWorkflow({
+      projectDir,
+      sessionId,
+      feature,
+      eventSink: (event) => events.push(event),
+      setTrackedBus: (bus) => trackedBuses.push(bus),
+      savedState: {
+        ...createInitialState(feature),
+        phase: 'implementing',
+        tasks: [task],
+        currentTaskIndex: 0,
+        workspace: {
+          kind: 'checkout',
+          path: `${projectDir}-before-the-move`,
+          base: { snapshotId: 'baseline', head: null },
+        },
+        changedFilesBaseline: {
+          head: null,
+          fingerprints: {},
+          activeTaskSnapshot: { head: 'HEAD', files: [], dirtyFileContents: {} },
+        },
+      },
+    }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    return { refusal, events, trackedBuses };
+  }
+
+  function expectRefusedWithoutResume(
+    projectDir: string,
+    result: Awaited<ReturnType<typeof continueMoved>>,
+  ): void {
+    expect(result.refusal).toMatchObject({
+      kind: 'isolation-project-moved',
+      message: `This run started in ${projectDir}-before-the-move. Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.`,
+    });
+    expect(result.events.map((event) => event.type)).not.toContain('workflow_resumed');
+    // The run's bus is handed over, so the run records the refusal in its history.
+    expect(result.trackedBuses).toHaveLength(1);
+  }
+
+  it('refuses a brief stopped mid-build before the run records a resume', async () => {
+    await withTempDir('splitbrief-init-moved-mid-build', async (projectDir) => {
+      createTestGitRepo(projectDir, { 'src/two.ts': 'original' });
+      const result = await continueMoved(
+        projectDir,
+        'session-init-moved-mid-build',
+        makeTask({ id: 'T001', status: 'in_progress', suggestedFiles: ['src/two.ts'] }),
+      );
+      expectRefusedWithoutResume(projectDir, result);
+    });
+  });
+
+  it('refuses a run stopped between briefs before the run records a resume', async () => {
+    await withTempDir('splitbrief-init-moved-between-briefs', async (projectDir) => {
+      createTestGitRepo(projectDir, { 'src/two.ts': 'original' });
+      const sessionId = 'session-init-moved-between-briefs';
+      ensureSessionDir(projectDir, sessionId);
+      await reserveWorkspaceSeed({ projectDir, sessionId }, 'none');
+      const result = await continueMoved(
+        projectDir,
+        sessionId,
+        makeTask({ id: 'T001', status: 'pending', suggestedFiles: ['src/two.ts'] }),
+      );
+      expectRefusedWithoutResume(projectDir, result);
+    });
+  });
+});
+
+describe('initializeWorkflow — a continue of a run stopped while it acquired its workspace', () => {
+  const feature = 'continue a run stopped before its workspace was recorded';
+
+  async function stopDuringAcquisition(
+    projectDir: string,
+    sessionId: string,
+    strategy: 'staged-copy' | 'worktree',
+  ): Promise<WorkflowState> {
+    createTestGitRepo(projectDir, { 'src/two.ts': 'original' });
+    ensureSessionDir(projectDir, sessionId);
+    await reserveWorkspaceSeed({ projectDir, sessionId }, strategy);
+    // The isolation saves its record before the run records the workspace in its state.
+    const stopped = createRunIsolation({ projectDir, sessionId, strategy, onFallback: () => {} });
+    await stopped.open({ config: makeConfig() });
+    await stopped.dispose();
+    const state: WorkflowState = { ...createInitialState(feature), phase: 'planning' };
+    saveState({ projectDir, sessionId }, state);
+    return state;
+  }
+
+  it.each(['staged-copy', 'worktree'] as const)(
+    'refuses a %s run in a moved project folder before the run records a resume',
+    async (strategy) => {
+      await withTempDir('splitbrief-init-moved-acquiring', async (startDir) => {
+        const sessionId = `session-init-moved-acquiring-${strategy}`;
+        const savedState = await stopDuringAcquisition(startDir, sessionId, strategy);
+        const startedIn = realpathSync(startDir);
+        const movedDir = `${startDir}-moved`;
+        renameSync(startDir, movedDir);
+        try {
+          const events: EngineEvent[] = [];
+          const trackedBuses: EventBus[] = [];
+          const refusal = await initializeTestWorkflow({
+            projectDir: movedDir,
+            sessionId,
+            feature,
+            eventSink: (event) => events.push(event),
+            setTrackedBus: (bus) => trackedBuses.push(bus),
+            isolation: createRunIsolation({
+              projectDir: movedDir,
+              sessionId,
+              strategy,
+              onFallback: () => {},
+            }),
+            savedState,
+          }).then(
+            () => undefined,
+            (err: unknown) => err,
+          );
+
+          expect(refusal).toMatchObject({
+            kind: 'isolation-project-moved',
+            message: `This run started in ${startedIn}. Move the project back to that folder and start SPLITBRIEF there to continue the run, or end the run.`,
+          });
+          expect(events.map((event) => event.type)).not.toContain('workflow_resumed');
+          // The run's bus is handed over, so the run records the refusal in its history.
+          expect(trackedBuses).toHaveLength(1);
+        } finally {
+          renameSync(movedDir, startDir);
+        }
+      });
+    },
+  );
+
+  it.each(['staged-copy', 'worktree'] as const)(
+    'records the %s workspace once and resumes the run in it',
+    async (strategy) => {
+      await withTempDir('splitbrief-init-resume-acquiring', async (projectDir) => {
+        const sessionId = `session-init-resume-acquiring-${strategy}`;
+        const savedState = await stopDuringAcquisition(projectDir, sessionId, strategy);
+        const isolation = createRunIsolation({
+          projectDir,
+          sessionId,
+          strategy,
+          onFallback: () => {},
+        });
+        try {
+          const events: EngineEvent[] = [];
+          const { init, tracked } = await initializeTestWorkflow({
+            projectDir,
+            sessionId,
+            feature,
+            eventSink: (event) => events.push(event),
+            isolation,
+            savedState,
+          });
+
+          expect(init.ok).toBe(true);
+          const workspace = (await isolation.open({ config: makeConfig() })).projectDir;
+          expect(tracked.current?.workspace).toMatchObject({ kind: strategy, path: workspace });
+          expect(loadState({ projectDir, sessionId })?.workspace?.path).toBe(workspace);
+          expect(events.filter((event) => event.type === 'workflow_resumed')).toHaveLength(1);
+          expect(
+            events.filter(
+              (event) => event.type === 'snapshot_created' && event.name === 'workspace-base',
+            ),
+          ).toHaveLength(1);
+        } finally {
+          await isolation.dispose();
+        }
+      });
+    },
+  );
 });
 
 describe('initializeWorkflow — a brief killed while its runner was building', () => {

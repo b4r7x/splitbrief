@@ -6,7 +6,7 @@ import { stripTerminalControls } from '../../../../utils/display-text/sanitize.j
 import { projectRelativePathLabel } from '../../../../utils/path/links.js';
 import { compositeBlock, rowsBlock } from '../blocks/compose.js';
 import { wrappedTextBlock } from '../blocks/wrapped-text.js';
-import { row } from '../row-format/rows.js';
+import { publishedRow } from '../row-format/rows.js';
 import { wrappedPrefixedRowTexts } from '../row-format/text.js';
 import { wrapWidthFor } from '../row-format/markers.js';
 import type { ConversationRowBlock } from '../types.js';
@@ -38,7 +38,7 @@ export function attachedInputsRowBlock(input: {
           Math.max(1, wrapWidthFor('message', input.width) - prefixWidth),
           '',
         ).map((line, offset) =>
-          row({
+          publishedRow({
             key: `${input.keyPrefix}-${index}-${offset}`,
             text: `${offset === 0 ? prefix : continuation}${line}`,
             tone: 'textDim',

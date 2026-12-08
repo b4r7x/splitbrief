@@ -15,7 +15,7 @@ import {
   makeWctx,
 } from '#testing/helpers/orchestrator-factories.js';
 import { makePassingTask } from '#testing/helpers/planning-phase.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { scriptedTypedCall } from '#testing/helpers/typed-planner.js';
 import { PLAN_FILE, TASKS_FILE, sessionDir } from '../../../core/paths.js';
 import { ensureSessionDir } from '../../../core/sessions/spec-files.js';
@@ -148,7 +148,7 @@ const PRIMARY_MODEL = 'deepseek/deepseek-flash';
 const FALLBACK_MODEL = 'opencode-go/deepseek-v4.1-flash';
 
 async function parkProtectedPlan(implement: Implementer['implement'], fallback = false) {
-  projectDir = createTempDir('parked-protected-write');
+  projectDir = createTempProjectDir('parked-protected-write');
   const sessionId = 'parked-protected-write';
   const ref = { projectDir, sessionId };
   const feature = 'Update the package version';

@@ -4,7 +4,7 @@ import { getTerminalCellWidth } from '../../../../utils/display-text/width.js';
 import { countNoun } from '../../../../utils/pluralize.js';
 import { rowsBlock } from '../blocks/compose.js';
 import { wrapWidthFor } from '../row-format/markers.js';
-import { row, segmentedRow } from '../row-format/rows.js';
+import { publishedRow, publishedSegmentedRow, segmentedRow } from '../row-format/rows.js';
 import { wrappedPrefixedRowTexts, wrappedRowTexts } from '../row-format/text.js';
 import type {
   ConversationRow,
@@ -71,7 +71,7 @@ export function answeredQuestionsRowBlock(input: {
         const continued = continuationHead(line);
         if (continued === '') return;
         rows.push(
-          row({
+          publishedRow({
             key: `${input.keyPrefix}-q-${index}-${offset}`,
             text: `${indent}${continued}`,
             tone: 'planner',
@@ -80,7 +80,7 @@ export function answeredQuestionsRowBlock(input: {
         return;
       }
       rows.push(
-        segmentedRow(
+        publishedSegmentedRow(
           `${input.keyPrefix}-q-${index}-0`,
           [
             { text: label, tone: 'planner', bold: true },
@@ -155,7 +155,7 @@ function replyRows(keyPrefix: string, reply: string, bodyWidth: number): Convers
     .forEach(({ line, continuation, wrapped }, offset) => {
       const text = continuation ? continuationHead(line) : line;
       if (wrapped && text.trim() === '') return;
-      rows.push(row({ key: `${keyPrefix}-${offset}`, text, tone: 'text' }));
+      rows.push(publishedRow({ key: `${keyPrefix}-${offset}`, text, tone: 'text' }));
     });
   return rows;
 }
@@ -172,7 +172,7 @@ function questionLineRows(
       const text = line.trim();
       if (text === '') return [];
       return [
-        row({
+        publishedRow({
           key: `${keyPrefix}-q-${index}-${offset}`,
           text: `${offset === 0 ? '·' : ' '} ${text}`,
           tone,

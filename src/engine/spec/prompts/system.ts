@@ -5,10 +5,14 @@ import { buildLanguageContext, type LanguageContext } from './language-context.j
 export const GIT_READ_ONLY_RULE =
   'Use git only to read (status, diff, log, show); never commit, branch, tag, checkout, switch, stash, reset, restore, rebase, merge, add, or change git config or hooks';
 
+/** What BUILD may not run: the isolation guard stops each one, so a brief never orders one. */
+export const PACKAGE_CHANGE_COMMANDS =
+  'a package-manager install, ci, add, remove or update (npm, pnpm, yarn, bun)';
+
 export function workspaceRules(dir: string): string {
   return `- Stay inside ${dir}: read, search, write and run shell commands only there, and never look for other copies of the project
 - ${GIT_READ_ONLY_RULE}
-- Dependencies are already installed; never run a package-manager install, ci, add, remove or update (npm, pnpm, yarn, bun)`;
+- Dependencies are already installed; never run ${PACKAGE_CHANGE_COMMANDS}`;
 }
 
 export const IMPLEMENTER_RUNS_NO_CHECKS =

@@ -6,7 +6,7 @@ import { FILE_TESTS } from '../../orchestrator/validation/plan-policy/command.js
 import type { PlanCheckError } from '../plan/types.js';
 import { buildPrompt, instructionsSection, skillsSection } from './builder.js';
 import { buildLanguageContextSections, type LanguageContext } from './language-context.js';
-import { GIT_READ_ONLY_RULE } from './system.js';
+import { GIT_READ_ONLY_RULE, PACKAGE_CHANGE_COMMANDS } from './system.js';
 
 /** The question rounds a planning session may ask before it must return a plan. */
 export const MAX_QUESTION_ROUNDS = 2;
@@ -73,6 +73,9 @@ const NPX_CMD_RULE = '`npx` runs only as `npx --no-install <stack tool>`.';
  */
 export const TASK_CMD_CHECK_RULE = `A \`cmd\` check follows the plan check policy, with no shell operator. A package manager runs only its bare \`test\`, or \`npm run <script>\` for a script \`package.json\` defines when the user approved the plan. \`make\` or \`just\` runs only one bare \`typecheck\`, \`lint\` or \`test\` target. A test runner, linter or type checker of the project's stack, such as \`vitest\`, \`tsc\`, \`pytest\`, \`go\` or \`cargo\`, runs directly with its arguments. ${NODE_CMD_RULE} ${NPX_CMD_RULE} ${fileTestRule()} SPLITBRIEF refuses any other command, such as \`grep\` or \`node build.js\`, and sends the refusal back for one repair. Prefer a \`test\` check that names a test file. A \`test\` check's value is one test file path, never a command.`;
 
+/** The package rule of every brief writer: the plan, a review's fix task and a consult's answer. */
+export const TASK_PACKAGE_RULE = `BUILD cannot run ${PACKAGE_CHANGE_COMMANDS}, and SPLITBRIEF stops the brief at that command. Never order one in a task, not even with \`--package-lock-only\` to write a lockfile.`;
+
 function planRules(approvesPlan: boolean, writesFiles: ImplementerWriteMode): string {
   const direct = writesFiles === 'direct';
   return `- Research the repository read-only. Do not edit, create or delete any file.
@@ -88,6 +91,7 @@ ${direct ? '' : "- Split a behaviour only when its task would not fit the implem
 - \`contextFiles\`: the read-only files the implementer must see. SPLITBRIEF attaches their current code when it dispatches the task.
 - Do not copy code into a task. ${direct ? 'Name the files.' : 'Name the files; SPLITBRIEF attaches their current code.'}
 - A task must not depend on anything outside its own fields and the plan context (summary, decisions, its criteria); do not refer to 'the plan' or to another task's text.
+- ${TASK_PACKAGE_RULE} When the change needs a package installed or a lockfile written, state that step in \`decisions\` for the user, and plan no task that runs it.
 - \`exclusions\`: explicit "do not" notes. The reviewer checks them.
 - \`steps\`: only where the approach is not obvious, else null.
 - \`dependsOn\`: ids of earlier tasks in the same or an earlier batch. No cycles.

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/core/config/load/io.js';
 import { writeConfig } from '#testing/helpers/config-io.js';
-import { sessionDir } from '../../../src/core/paths.js';
+import { REVIEW_FILE, sessionDir } from '../../../src/core/paths.js';
 import { arrowSep } from '../../../src/core/separators.js';
 import { readActive } from '../../../src/core/sessions/active-pointer.js';
 import { deriveRunStatus } from '../../../src/core/sessions/run/status.js';
@@ -440,6 +440,12 @@ it.each([
   const state = readState(target, sessionId);
   if (choice === 'End run') expect(state.closed).toBeDefined();
   else expect(state.reviewStatus).toBe('accepted');
+  const questionRow = `3 fix rounds used. Start another? See ${REVIEW_FILE}.`;
+  if (mode === '--json') expect(first.stdout).toContain(`"message":"${questionRow}"`);
+  const replay = await readRunEvents({ projectDir: target.projectDir, sessionId });
+  const transcript = transcriptText(replay.events);
+  expect(transcript).toContain(questionRow);
+  expect(transcript).not.toContain('Start another?;');
 });
 
 it.each([

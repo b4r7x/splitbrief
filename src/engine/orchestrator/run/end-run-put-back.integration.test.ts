@@ -11,7 +11,7 @@ import {
   makePlanner,
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { runTrackedWorkflow, settleTrackedWorkflows } from '#testing/helpers/tracked-workflow.js';
 import { typedCallFromTasks } from '#testing/helpers/typed-planner.js';
 import { readEvidenceLedger } from '../../../core/evidence/ledger-storage.js';
@@ -64,7 +64,7 @@ async function holdPutBack(): Promise<void> {
 
 describe('End run during a brief that wrote a file in the project folder', () => {
   it('books for the cut brief only files that its put-back left in the project', async () => {
-    const projectDir = createTempDir('end-run-put-back-');
+    const projectDir = createTempProjectDir('end-run-put-back-');
     dirs.push(projectDir);
     createTestGitRepo(projectDir);
     const ref = { projectDir, sessionId: 'end-run-put-back-sid' };

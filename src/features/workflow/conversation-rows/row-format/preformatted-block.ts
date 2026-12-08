@@ -12,7 +12,7 @@ import type {
   ConversationRowSegment,
   ConversationRowTone,
 } from '../types.js';
-import { segmentedRow } from './rows.js';
+import { publishedSegmentedRow } from './rows.js';
 import { sanitizeRowDisplayText, wrappedRowTexts } from './text.js';
 import { sourceFooterSegments } from './source-footer.js';
 
@@ -64,7 +64,12 @@ export function preformattedOutputBlock(
   const rows: ConversationRow[] = [
     ruledRow(
       `${input.keyPrefix}-top`,
-      headerSegments(input.label, input.meta, input.tone, bodyWidth),
+      headerSegments(
+        sanitizeRowDisplayText(input.label),
+        input.meta === undefined ? undefined : sanitizeRowDisplayText(input.meta),
+        input.tone,
+        bodyWidth,
+      ),
       'callout-top',
       'border',
     ),
@@ -76,7 +81,9 @@ export function preformattedOutputBlock(
   const footer = sourceFooterSegments({
     hidden,
     width: bodyWidth,
-    ...(input.moreHint === undefined ? {} : { pointer: { text: input.moreHint, tone: 'textDim' } }),
+    ...(input.moreHint === undefined
+      ? {}
+      : { pointer: { text: sanitizeRowDisplayText(input.moreHint), tone: 'textDim' } }),
   });
   if (footer !== null) {
     rows.push(
@@ -253,5 +260,5 @@ function ruledRow(
   kind: ConversationRowKind,
   tone: ConversationRowTone,
 ): ConversationRow {
-  return { ...segmentedRow(key, segments, kind), markerTone: tone };
+  return { ...publishedSegmentedRow(key, segments, kind), markerTone: tone };
 }

@@ -1,6 +1,6 @@
 {
   "name": "splitbrief",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SPLITBRIEF — an orchestrator of two coding tools: one plans and reviews, the other executes, and it holds the contract, validation, retry, escalation and evidence",
   "repository": {
     "type": "git",

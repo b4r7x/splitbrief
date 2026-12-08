@@ -180,6 +180,19 @@ export function wrapPathAwareLine(
       continue;
     }
 
+    // A kept separator alone on its row starts the next path, if that path splits at `/` anyway.
+    const firstSegmentWidth = getTerminalCellWidth(word.match(PATH_SEGMENT)?.[0] ?? '');
+    if (
+      currentWidth > 0 &&
+      current.join('') === dropSeparator &&
+      wordWidth > rowMaxCells() &&
+      currentWidth + separatorWidth + firstSegmentWidth <= rowMaxCells()
+    ) {
+      place(separator);
+      placeWord(word);
+      continue;
+    }
+
     if (currentWidth > 0) flush(true);
     else if (current.length > 0) flush(false);
     start += separator.length;
