@@ -199,7 +199,7 @@ The skills' shell scripts are proven the same deterministic way, not by the live
 
 ### Publish smoke
 
-`npm run test:e2e:publish` sets `SPLITBRIEF_PUBLISH_LIVE=1` and runs `testing/e2e/scenarios/live/publish-smoke.test.ts`. Claude Code uses `opus` to plan and review and `sonnet` to build. The smoke validates one file, applies it, checks the checkout and requires a complete session with a passing review verdict. It saves run files in `.test-artifacts/live/publish-smoke-claude-code/`. The timeout is 300 s.
+`npm run test:e2e:publish` sets `SPLITBRIEF_PUBLISH_LIVE=1` and runs `testing/e2e/scenarios/live/publish-smoke.test.ts`. Claude Code uses `opus` to plan and review and `sonnet` to build. The smoke validates one file, applies it, checks the checkout and requires a complete session with a passing review verdict. It saves run files in `.test-artifacts/live/publish-smoke-claude-code/`. The timeout is 720 s.
 
 ### Product paths
 

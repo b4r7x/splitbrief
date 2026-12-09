@@ -43,7 +43,7 @@ import {
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import {
   passingReviewVerdict,
   planFromTasks,
@@ -572,7 +572,7 @@ describe('who reads a message typed now', () => {
   it.each(ROWS)(
     'names $reader, $timing, in the row and the composer when $state',
     async ({ setup, hold, reader, timing }) => {
-      const projectDir = createTempDir('queue-reader-words');
+      const projectDir = createTempProjectDir('queue-reader-words');
       dirs.push(projectDir);
       createTestGitRepo(projectDir);
       const ref = { projectDir, sessionId: 'sess-queue-reader' };

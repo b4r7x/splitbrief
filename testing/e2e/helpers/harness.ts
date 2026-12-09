@@ -17,7 +17,7 @@ import { continueCommand } from '../../../src/cli/commands/continue/command.js';
 import { parseContinueActionOption } from '../../../src/cli/options/continue-action.js';
 import { createTestGitRepo } from '../../helpers/git.js';
 import { resetAllStores } from '../../helpers/stores.js';
-import { cleanupTempDir, createTempDir } from '../../helpers/temp-dir.js';
+import { cleanupTempDir, createTempProjectDir } from '../../helpers/temp-dir.js';
 import { useTrustHome } from '../../helpers/trust-home.js';
 import { createCassetteRecorder } from '../../helpers/cassette/recorder.js';
 import { createCassetteReplayer, loadCassette } from '../../helpers/cassette/replayer.js';
@@ -65,7 +65,7 @@ export function setupE2eScenario(scenario: E2eScenario): E2eContext {
       process.env.SPLITBRIEF_E2E_API_KEY = CASSETTE_REPLAY_API_KEY;
     }
 
-    ctx.projectDir = createTempDir(`e2e-${scenario.cassetteName}`);
+    ctx.projectDir = createTempProjectDir(`e2e-${scenario.cassetteName}`);
     createTestGitRepo(ctx.projectDir);
 
     const splitbriefDir = join(ctx.projectDir, '.splitbrief');

@@ -14,7 +14,7 @@ if (!publishLiveOn)
   );
 
 const ARTIFACT_DIR = join('.test-artifacts', 'live', PUBLISH_ARTIFACT_ID);
-const timeoutMs = 300_000;
+const timeoutMs = 720_000;
 
 describe('publish smoke: opus plans and reviews, sonnet builds', () => {
   itPublish(

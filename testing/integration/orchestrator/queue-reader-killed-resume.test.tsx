@@ -35,7 +35,7 @@ import {
   TEST_SINKS,
 } from '#testing/helpers/orchestrator-factories.js';
 import { resetAllStores } from '#testing/helpers/stores.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import {
   passingReviewVerdict,
   planFromTasks,
@@ -121,7 +121,7 @@ function liveBus(events: EngineEvent[]): EventBus {
 
 describe('who reads a message typed on a resume after the process went away', () => {
   it('names BUILD on T001, read when its call starts, in the row and the composer while the resume of an in-flight brief probes its BUILD tool', async () => {
-    const projectDir = createTempDir('queue-reader-killed');
+    const projectDir = createTempProjectDir('queue-reader-killed');
     dirs.push(projectDir);
     createTestGitRepo(projectDir);
     const ref = { projectDir, sessionId: 'sess-queue-reader-killed' };

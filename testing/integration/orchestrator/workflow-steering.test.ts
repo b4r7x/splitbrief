@@ -12,7 +12,7 @@ import {
   makeImplementer,
   makePlanner,
 } from '#testing/helpers/orchestrator-factories.js';
-import { cleanupTempDir, createTempDir } from '#testing/helpers/temp-dir.js';
+import { cleanupTempDir, createTempProjectDir } from '#testing/helpers/temp-dir.js';
 import { runTrackedWorkflow, settleTrackedWorkflows } from '#testing/helpers/tracked-workflow.js';
 import {
   guidanceConsult,
@@ -48,7 +48,7 @@ afterEach(async () => {
 });
 
 async function runSteeredWorkflow(opts: { outcome: SteerOutcome; retryToConsult?: boolean }) {
-  const projectDir = createTempDir('workflow-steering');
+  const projectDir = createTempProjectDir('workflow-steering');
   dirs.push(projectDir);
   createTestGitRepo(projectDir);
   const ref = { projectDir, sessionId: 'steering-run' };
